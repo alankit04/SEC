@@ -844,6 +844,8 @@ body {
 .msg-user { align-self: flex-end; max-width: 70%; background: rgba(90,169,255,0.1); border: 1px solid rgba(90,169,255,0.2); border-radius: 16px 16px 4px 16px; padding: var(--sp-4) var(--sp-5); font-size: 14px; }
 .msg-ai { align-self: flex-start; max-width: 90%; }
 .msg-ai-header { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.msg-uncertain { border: 1px solid var(--accent-warn); background: var(--glow-warn); border-left-width: 4px; border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); color: var(--text-primary); margin-bottom: 12px; }
+.msg-status-label { display: inline-block; font-size: 11px; font-weight: 700; color: var(--accent-teal); letter-spacing: 0.05em; }
 .ai-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent-blue), var(--accent-teal)); border-radius: var(--r-md); display: flex; align-items: center; justify-content: center; font-family: 'DM Mono'; font-size: 12px; font-weight: 500; color: var(--bg-primary); flex-shrink: 0; }
 
 .response-card {
@@ -4077,6 +4079,60 @@ function renderProfessionalResponse(raw) {
     .replace(/^<\/div>/, '') + '</div>';
 }
 
+function renderAgenticResult(data) {
+  const d = (data && typeof data === 'object') ? data : {};
+  const text = v => (v == null ? '' : (typeof v === 'string' ? v : (typeof v === 'object' ? JSON.stringify(v) : String(v))));
+  const answer = text(d.final_answer);
+  const outcome = (d.outcome && typeof d.outcome === 'object') ? d.outcome : null;
+  const status = outcome ? text(outcome.status) : '';
+  const parts = [];
+
+  if (status === 'UNCERTAIN') {
+    const reason = text(outcome.reason);
+    parts.push(`<div class="msg-uncertain" role="alert"><strong>UNCERTAIN</strong>${reason ? ` · ${escapeHtml(reason)}` : ''}</div>`);
+  } else if (status === 'CONCLUDED') {
+    parts.push(`<div class="msg-status-label">CONCLUDED</div>`);
+  }
+
+  parts.push(renderProfessionalResponse(answer));
+
+  const hypotheses = Array.isArray(d.hypotheses) ? d.hypotheses : [];
+  if (hypotheses.length) {
+    const items = hypotheses.map(h => {
+      const hyp = (h && typeof h === 'object') ? h : {};
+      return `<li><code>${escapeHtml(text(hyp.id))}</code> ${escapeHtml(text(hyp.claim))} <strong>[${escapeHtml(text(hyp.status))}]</strong></li>`;
+    }).join('');
+    parts.push(`<div class="agentic-hypotheses"><div class="small" style="font-weight:700;color:var(--text-secondary);">HYPOTHESES</div><ul>${items}</ul></div>`);
+  }
+
+  const observations = (d.observations && typeof d.observations === 'object' && !Array.isArray(d.observations)) ? d.observations : null;
+  const obsKeys = observations ? Object.keys(observations) : [];
+  if (obsKeys.length) {
+    const items = obsKeys.map(key => {
+      const raw = text(observations[key]);
+      const clipped = raw.length > 600 ? `${raw.slice(0, 600)}…` : raw;
+      return `<li><code>${escapeHtml(key)}</code> ${escapeHtml(clipped)}</li>`;
+    }).join('');
+    parts.push(`<details class="agentic-observations"><summary style="cursor:pointer;">Evidence (${obsKeys.length})</summary><ul>${items}</ul></details>`);
+  }
+
+  const meta = [];
+  if (d.run_id != null && text(d.run_id)) meta.push(`run ${escapeHtml(text(d.run_id))}`);
+  if (d.iteration != null && text(d.iteration)) meta.push(`iteration ${escapeHtml(text(d.iteration))}`);
+  if (d.brain_descriptor != null && text(d.brain_descriptor)) meta.push(`brain ${escapeHtml(text(d.brain_descriptor))}`);
+  if (meta.length) {
+    parts.push(`<div class="small agentic-meta" style="color:var(--text-muted);">${meta.join(' · ')}</div>`);
+  }
+
+  const guardrail = (d.output_guardrail && typeof d.output_guardrail === 'object') ? d.output_guardrail : null;
+  const warnings = guardrail && Array.isArray(guardrail.warnings) ? guardrail.warnings : [];
+  if (warnings.length) {
+    parts.push(`<div class="small agentic-warnings" style="color:var(--accent-warn);">${warnings.map(w => escapeHtml(text(w))).join('<br>')}</div>`);
+  }
+
+  return parts.join('');
+}
+
 function renderTracePanel(state) {
   const debugTrace = localStorage.getItem('raphi_debug_trace') === '1';
   const run = state.runId ? `<div><strong>Run:</strong> ${escapeHtml(state.runId)}</div>` : '';
@@ -4185,12 +4241,18 @@ async function sendChat() {
   messages.appendChild(userMsg);
   messages.scrollTop = messages.scrollHeight;
 
-  // Typing indicator
+  // Typing indicator with live elapsed-seconds counter
   const typing = document.createElement('div');
   typing.className = 'msg-ai';
-  typing.innerHTML = `<div class="msg-ai-header"><div class="ai-avatar">R</div><span style="font-size:13px;font-weight:600;">RAPHI</span><span class="small" style="color:var(--text-muted);">· Analyzing…</span></div><div style="display:flex;gap:4px;padding:12px;"><div style="width:6px;height:6px;background:var(--accent-blue);border-radius:50%;animation:pulse 1s infinite;"></div><div style="width:6px;height:6px;background:var(--accent-blue);border-radius:50%;animation:pulse 1s 0.3s infinite;"></div><div style="width:6px;height:6px;background:var(--accent-blue);border-radius:50%;animation:pulse 1s 0.6s infinite;"></div></div>`;
+  typing.innerHTML = `<div class="msg-ai-header"><div class="ai-avatar">R</div><span style="font-size:13px;font-weight:600;">RAPHI</span><span class="small chat-elapsed" style="color:var(--text-muted);">· Researching… 0s</span></div><div style="display:flex;gap:4px;padding:12px;"><div style="width:6px;height:6px;background:var(--accent-blue);border-radius:50%;animation:pulse 1s infinite;"></div><div style="width:6px;height:6px;background:var(--accent-blue);border-radius:50%;animation:pulse 1s 0.3s infinite;"></div><div style="width:6px;height:6px;background:var(--accent-blue);border-radius:50%;animation:pulse 1s 0.6s infinite;"></div></div>`;
   messages.appendChild(typing);
   messages.scrollTop = messages.scrollHeight;
+  const elapsedEl = typing.querySelector('.chat-elapsed');
+  const startedAt = Date.now();
+  const elapsedTimer = setInterval(() => {
+    const secs = Math.floor((Date.now() - startedAt) / 1000);
+    if (elapsedEl) elapsedEl.textContent = `· Researching… ${secs}s`;
+  }, 1000);
 
   const historyForRequest = chatHistory.slice(-6);
   chatHistory.push({ role: 'user', content: val });
@@ -4202,131 +4264,65 @@ async function sendChat() {
   const requestThreadId = chatThreadId;
   const controller = new AbortController();
   activeChatAbortController = controller;
+  const isCurrent = () => requestToken === activeChatRequestToken && requestThreadId === chatThreadId;
+
+  const showError = (message) => {
+    typing.remove();
+    const errMsg = document.createElement('div');
+    errMsg.className = 'msg-ai';
+    errMsg.innerHTML = `<div style="color:var(--accent-red);padding:12px;">Error: ${escapeHtml(message)}</div>`;
+    messages.appendChild(errMsg);
+  };
 
   try {
-    const tickerInput = document.querySelector('#page-ask .ticker-input, #chatTickerInput');
-    const ticker = resolveSafeChatTicker(val, tickerInput?.value, currentChatTicker);
-    currentChatTicker = ticker;
-    if (tickerInput && normalizeTicker(tickerInput.value) !== ticker) {
-      tickerInput.value = ticker;
-    }
-
-    const r = await fetch(`${API_BASE}/api/chat`, {
+    const r = await fetch(`${API_BASE}/api/agentic/query`, {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ message: val, history: historyForRequest, ticker, thread_id: requestThreadId, agentic: true }),
+      body: JSON.stringify({ query: val, history: historyForRequest }),
       signal: controller.signal,
     });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+
+    if (!r.ok) {
+      if (r.status === 401) showApiKeyBanner();
+      let detail = '';
+      try {
+        const errBody = await r.json();
+        if (errBody && errBody.detail != null) {
+          detail = typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
+        }
+      } catch (_) {
+        detail = '';
+      }
+      if (!isCurrent()) {
+        typing.remove();
+        return;
+      }
+      showError(`HTTP ${r.status}${detail ? ` — ${detail}` : ''}`);
+      return;
+    }
+
+    const data = await r.json();
+    if (!isCurrent()) {
+      typing.remove();
+      return;
+    }
 
     typing.remove();
     const aiMsg = document.createElement('div');
     aiMsg.className = 'msg-ai';
     aiMsg.innerHTML = `<div class="msg-ai-header"><div class="ai-avatar">R</div><span style="font-size:13px;font-weight:600;">RAPHI</span></div><div class="response-card"><div class="response-section"><div class="response-body"></div></div></div>`;
     messages.appendChild(aiMsg);
-    messages.scrollTop = messages.scrollHeight;
-
     const responseEl = aiMsg.querySelector('.response-body');
-    const traceState = {
-      runId: null,
-      progress: [],
-      tools: new Set(),
-      evalScore: null,
-      evalPassed: null,
-      latencyMs: null,
-      detailHtml: '',
-    };
-    let fullText = '';
-    window.__raphiTraceState = traceState;
-    window.__raphiTraceText = fullText;
-
-    const reader = r.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = '', curEvent = '';
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (requestToken !== activeChatRequestToken || requestThreadId !== chatThreadId) {
-        controller.abort();
-        break;
-      }
-      buf += decoder.decode(value, { stream: true });
-      const lines = buf.split('\n');
-      buf = lines.pop();
-      for (const line of lines) {
-        if (line.startsWith('event: ')) { curEvent = line.slice(7).trim(); continue; }
-        if (line.startsWith('data: ')) {
-          const rawData = line.slice(6);
-          let data = rawData;
-          if (curEvent === 'token') {
-            try { data = JSON.parse(rawData); } catch(e) { data = rawData; }
-          }
-          if (curEvent === 'token' && data) {
-            if (requestToken !== activeChatRequestToken || requestThreadId !== chatThreadId) {
-              controller.abort();
-              break;
-            }
-            fullText += data;
-            window.__raphiTraceText = fullText;
-            const traceHtml = renderTracePanel(traceState);
-            if (responseEl) responseEl.innerHTML = `${traceHtml}${renderProfessionalResponse(fullText)}`;
-            messages.scrollTop = messages.scrollHeight;
-          } else if (curEvent === 'step') {
-            let stepPayload = data;
-            if (typeof stepPayload === 'string') {
-              try { stepPayload = JSON.parse(stepPayload); } catch(e) { stepPayload = { label: stepPayload }; }
-            }
-            if (stepPayload?.run_id) traceState.runId = stepPayload.run_id;
-            if (typeof stepPayload?.label === 'string') {
-              const id = String(stepPayload.id || '');
-              if (id === 'run_start' || id === 'attempt_start' || id === 'retry_decision' || id === 'run_summary' || id === 'human_review') {
-                traceState.progress.push(stepPayload.label);
-              }
-            }
-            if (Array.isArray(stepPayload?.observed_tools)) {
-              stepPayload.observed_tools.forEach(t => traceState.tools.add(String(t)));
-            }
-            if (stepPayload?.eval_score != null) traceState.evalScore = stepPayload.eval_score;
-            if (stepPayload?.eval_passed != null) traceState.evalPassed = !!stepPayload.eval_passed;
-            if (stepPayload?.latency_ms != null) traceState.latencyMs = stepPayload.latency_ms;
-            if (responseEl) responseEl.innerHTML = `${renderTracePanel(traceState)}${renderProfessionalResponse(fullText)}`;
-            messages.scrollTop = messages.scrollHeight;
-          } else if (curEvent === 'done') {
-            if (requestToken === activeChatRequestToken && requestThreadId === chatThreadId) {
-              chatHistory.push({ role: 'assistant', content: fullText });
-            }
-            unlockChat(chatBtn);
-            return;
-          } else if (curEvent === 'error') {
-            if (requestToken !== activeChatRequestToken || requestThreadId !== chatThreadId) {
-              unlockChat(chatBtn);
-              return;
-            }
-            if (responseEl) {
-              const msg = data ? data : 'Unknown streaming error';
-              responseEl.innerHTML = renderProfessionalResponse(fullText + `\n\nError: ${msg}`);
-              responseEl.style.color = 'var(--accent-red)';
-            }
-            unlockChat(chatBtn);
-            return;
-          }
-        }
-      }
-    }
-    if (requestToken === activeChatRequestToken && requestThreadId === chatThreadId && fullText) {
-      chatHistory.push({ role: 'assistant', content: fullText });
-    }
+    if (responseEl) responseEl.innerHTML = renderAgenticResult(data);
+    chatHistory.push({ role: 'assistant', content: (data && typeof data.final_answer === 'string') ? data.final_answer : '' });
   } catch(e) {
     if (e.name === 'AbortError') {
+      typing.remove();
       return;
     }
-    typing.remove();
-    const errMsg = document.createElement('div');
-    errMsg.className = 'msg-ai';
-    errMsg.innerHTML = `<div style="color:var(--accent-red);padding:12px;">Error: ${e.message}</div>`;
-    messages.appendChild(errMsg);
+    showError(e.message || 'Request failed');
   } finally {
+    clearInterval(elapsedTimer);
     if (activeChatAbortController === controller) activeChatAbortController = null;
     unlockChat(chatBtn);
     messages.scrollTop = messages.scrollHeight;
