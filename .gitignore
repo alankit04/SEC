@@ -75,3 +75,6 @@ docs/landing/.next/
 
 # ── Runtime logs ─────────────────────────────────────────────────────
 *.log
+
+# scraped web research scratch
+.firecrawl/

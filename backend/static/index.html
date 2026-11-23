@@ -877,6 +877,9 @@ body {
 .response-body p { max-width: 78ch; }
 .response-body strong { color: var(--text-primary); font-weight: 650; }
 .response-body em { color: var(--text-secondary); font-style: normal; }
+.response-body a { color: var(--accent-blue); text-decoration: underline; text-underline-offset: 2px; }
+.response-body a:hover { color: var(--accent-teal); }
+.response-body .link-url { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .response-body ul {
   display: flex;
   flex-direction: column;
@@ -3904,10 +3907,46 @@ function escapeHtml(raw) {
 }
 
 function inlineMarkdown(raw) {
-  return escapeHtml(raw)
+  const links = [];
+  const addLink = (label, href) => {
+    try {
+      const parsed = new URL(href);
+      if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+      const safeHref = escapeHtml(parsed.href);
+      const visibleUrl = label === parsed.href
+        ? ''
+        : ` <span class="link-url">${escapeHtml(parsed.href)}</span>`;
+      const index = links.push(
+        `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}${visibleUrl}</a>`
+      ) - 1;
+      return `\u0000RAPHILINK${index}\u0000`;
+    } catch (_) {
+      return null;
+    }
+  };
+
+  let text = String(raw || '').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, (match, label, href) => {
+    return addLink(label, href) || match;
+  });
+  text = text.replace(/https?:\/\/[^\s<>"']+/gi, (candidate) => {
+    let href = candidate;
+    let suffix = '';
+    while (/[.,!?;:]$/.test(href)) {
+      suffix = href.slice(-1) + suffix;
+      href = href.slice(0, -1);
+    }
+    while (href.endsWith(')') && (href.match(/\)/g) || []).length > (href.match(/\(/g) || []).length) {
+      suffix = ')' + suffix;
+      href = href.slice(0, -1);
+    }
+    return (addLink(href, href) || href) + suffix;
+  });
+
+  return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>');
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\u0000RAPHILINK(\d+)\u0000/g, (_, index) => links[Number(index)] || '');
 }
 
 function renderMarkdownTable(lines, startIdx) {

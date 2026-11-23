@@ -88,7 +88,14 @@ import web_citations
 from eval_harness import EvalCase, evaluate_case, extract_citations
 from eval_logger import build_run_record, log_eval_run, new_run_id
 from release_gates import evaluate_release, load_run_records
-from governance import assess_output, enqueue_review, list_reviews, decide_review
+from governance import (
+    ReviewTransitionError,
+    assess_output,
+    enqueue_review,
+    get_review,
+    list_reviews,
+    decide_review,
+)
 from provider_controls import CircuitBreaker, ProviderHealthRegistry
 from user_data_store import (
     settings_path as user_settings_path,
@@ -136,8 +143,11 @@ memory    = get_graph_memory()
 gnn       = GNNSignalEngine.get(sec)
 citations = get_citation_index()
 
-from autonomy_controller import AutonomyController
+from autonomy_controller import AutonomyController, AutonomousMonitorManager
 autonomy = AutonomyController()
+monitor_manager = AutonomousMonitorManager()
+# Kept as a compatibility snapshot for callers that inspected the old in-memory
+# monitor registry; monitor_manager is the persisted source of truth.
 _monitor_jobs: dict[str, dict] = {}
 
 # ── Lightweight TTL cache for market data (avoids repeated yfinance round-trips) ──
@@ -1011,6 +1021,18 @@ def review_queue(request: Request, status: str = ""):
     return {"items": items, "count": len(items)}
 
 
+@api.get("/review/{run_id}")
+@limiter.limit("60/minute")
+def review_detail(run_id: str, request: Request):
+    role = _request_role(request)
+    if role not in {"analyst", "admin"}:
+        raise HTTPException(403, "Role is not permitted to access review details")
+    item = get_review(run_id)
+    if not item:
+        raise HTTPException(404, "Review item not found")
+    return item
+
+
 class ReviewDecisionBody(BaseModel):
     reviewer: str = ""
     note: str = ""
@@ -1022,7 +1044,10 @@ def approve_review(run_id: str, body: ReviewDecisionBody, request: Request):
     role = _request_role(request)
     if role not in {"analyst", "admin"}:
         raise HTTPException(403, "Role is not permitted to approve reviews")
-    item = decide_review(run_id, decision="approved", reviewer=body.reviewer or _request_user_id(request), note=body.note)
+    try:
+        item = decide_review(run_id, decision="approved", reviewer=body.reviewer or _request_user_id(request), note=body.note)
+    except ReviewTransitionError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not item:
         raise HTTPException(404, "Review item not found")
     return item
@@ -1034,9 +1059,13 @@ def reject_review(run_id: str, body: ReviewDecisionBody, request: Request):
     role = _request_role(request)
     if role not in {"analyst", "admin"}:
         raise HTTPException(403, "Role is not permitted to reject reviews")
-    item = decide_review(run_id, decision="rejected", reviewer=body.reviewer or _request_user_id(request), note=body.note)
+    try:
+        item = decide_review(run_id, decision="rejected", reviewer=body.reviewer or _request_user_id(request), note=body.note)
+    except ReviewTransitionError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not item:
         raise HTTPException(404, "Review item not found")
+    item.pop("held_output", None)
     return item
 
 
@@ -1973,43 +2002,91 @@ class _MonitorStartRequest(BaseModel):
     intent: str = "monitor"
 
 
+def _monitor_signal_provider(job: dict) -> dict:
+    """Collect one current quote plus the latest locally available model signal."""
+    ticker = str(job.get("ticker") or "").upper()
+    detail = market.stock_detail(ticker)
+    signal = _load_signal_payload(ticker)
+    if not isinstance(detail, dict):
+        detail = {}
+    if not isinstance(signal, dict):
+        signal = {}
+    return {
+        "ticker": ticker,
+        "price": detail.get("price"),
+        "direction": signal.get("direction"),
+        "confidence": signal.get("confidence"),
+        "provider": detail.get("provider") or "MarketData",
+        "signal_available": bool(signal.get("available")),
+        "error": detail.get("error") or signal.get("error"),
+    }
+
+
+def _monitor_job_response(job: dict) -> dict:
+    """Keep the monitor API's ISO timestamp fields while exposing manager state."""
+    from datetime import datetime, timezone
+
+    payload = dict(job)
+    for key in ("created_at", "started_at", "finished_at", "stopped_at"):
+        value = payload.get(key)
+        if isinstance(value, (int, float)):
+            payload[key] = datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+    if payload.get("status") == "stopped" and not payload.get("stopped_at"):
+        payload["stopped_at"] = payload.get("finished_at")
+    return payload
+
+
 @api.post("/autonomy/monitor/start")
 @limiter.limit("20/minute")
 def autonomy_monitor_start(body: _MonitorStartRequest, request: Request):
     _enforce_side_effect_approval(request, "autonomy_monitor_start")
-    job_id = str(uuid.uuid4())
-    _monitor_jobs[job_id] = {
-        "job_id":          job_id,
-        "ticker":          _ticker_symbol(body.ticker),
-        "duration_s":      body.duration_s,
-        "poll_interval_s": body.poll_interval_s,
-        "intent":          body.intent,
-        "status":          "running",
-        "started_at":      _now_str(),
-        "stopped_at":      None,
-    }
-    return _monitor_jobs[job_id]
+    _, _, user_scope = _request_identity_scope(request)
+    ticker = _ticker_symbol(body.ticker)
+    objective = autonomy.objective_for(
+        message=f"monitor {ticker} {body.intent}",
+        intent="monitor",
+        user_scope=user_scope,
+        user_role=_request_role(request),
+        provider_status=provider_registry.status(),
+    )
+    job = monitor_manager.start_job(
+        user_scope=user_scope,
+        ticker=ticker,
+        intent=body.intent,
+        duration_s=body.duration_s,
+        poll_interval_s=body.poll_interval_s,
+        objective=objective.__dict__,
+        signal_provider=_monitor_signal_provider,
+    )
+    response = _monitor_job_response(job)
+    _monitor_jobs[job["job_id"]] = response
+    return response
 
 
 @api.get("/autonomy/monitor/jobs/{job_id}")
 @limiter.limit("60/minute")
 def autonomy_monitor_job(job_id: str, request: Request):
-    job = _monitor_jobs.get(job_id)
-    if not job:
+    _, _, user_scope = _request_identity_scope(request)
+    job = monitor_manager.get_job(job_id)
+    if not job or str(job.get("user_scope")) != user_scope:
         raise HTTPException(404, f"Monitor job {job_id!r} not found.")
-    return job
+    response = _monitor_job_response(job)
+    _monitor_jobs[job_id] = response
+    return response
 
 
 @api.post("/autonomy/monitor/jobs/{job_id}/stop")
 @limiter.limit("20/minute")
 def autonomy_monitor_stop(job_id: str, request: Request):
     _enforce_side_effect_approval(request, "autonomy_monitor_stop")
-    job = _monitor_jobs.get(job_id)
-    if not job:
+    _, _, user_scope = _request_identity_scope(request)
+    current = monitor_manager.get_job(job_id)
+    if not current or str(current.get("user_scope")) != user_scope:
         raise HTTPException(404, f"Monitor job {job_id!r} not found.")
-    job["status"] = "stopped"
-    job["stopped_at"] = _now_str()
-    return job
+    job = monitor_manager.stop_job(job_id)
+    response = _monitor_job_response(job or current)
+    _monitor_jobs[job_id] = response
+    return response
 
 
 @api.get("/stock/{ticker}/optimization")
@@ -3262,7 +3339,12 @@ Presentation rules for the RAPHI web console:
     async def generate():
         max_retries = min(max(int(os.environ.get("RAPHI_CHAT_MAX_RETRIES", "0")), 0), 4)
         max_attempts = 1 + max_retries
-        stream_tokens_immediately = (not _should_buffer_output()) and max_attempts == 1
+        review_required = _require_human_review(request)
+        stream_tokens_immediately = (
+            not _should_buffer_output()
+            and not review_required
+            and max_attempts == 1
+        )
         require_evidence = bool(_re.search(r"\b(cite|citation|source|evidence|sec|filing|news|prove|support)\b", req.message, _re.I))
         require_source_diversity = _requires_source_diversity(req.message)
 
@@ -3609,27 +3691,6 @@ Presentation rules for the RAPHI web console:
 
         governance = assess_output(final_response, output_kind="chat")
         review_state = {"status": "not_required"}
-        if governance.get("high_risk") and _require_human_review(request):
-            queued = enqueue_review(
-                run_id,
-                kind="chat",
-                user_id=f"{tenant_id}:{raw_user_id}",
-                role=user_role,
-                summary=final_response,
-                assessment=governance,
-            )
-            review_state = {"status": queued.get("status", "pending")}
-            yield _sse("step", json.dumps({
-                "id": "human_review",
-                "label": "Output queued for human review",
-                "review_status": queued.get("status", "pending"),
-            }))
-            if _governance_block_mode_enabled():
-                final_response = (
-                    "Policy block: high-risk investment guidance is held for human review. "
-                    "No actionable recommendation is released until approved."
-                )
-
         compliance_pass, compliance_report = _apply_regulated_controls(
             user_scope=user_scope,
             ticker=ticker,
@@ -3640,6 +3701,27 @@ Presentation rules for the RAPHI web console:
             final_response = (
                 "Policy block: regulated advisory controls prevented release of this response. "
                 + " ".join(compliance_report.get("findings", []))
+            )
+
+        if governance.get("high_risk") and review_required and compliance_pass:
+            queued = enqueue_review(
+                run_id,
+                kind="chat",
+                user_id=f"{tenant_id}:{raw_user_id}",
+                role=user_role,
+                summary=final_response,
+                assessment=governance,
+                held_output=final_response,
+            )
+            review_state = {"status": queued.get("status", "pending")}
+            yield _sse("step", json.dumps({
+                "id": "human_review",
+                "label": "Output queued for human review",
+                "review_status": queued.get("status", "pending"),
+            }))
+            final_response = (
+                "Policy block: high-risk investment guidance is held for human review. "
+                f"Review run {run_id}; no actionable recommendation is released while status is pending."
             )
 
         if not stream_tokens_immediately:
@@ -3865,27 +3947,7 @@ Permanent graph memory:
         eval_result = evaluate_case(eval_case).to_dict()
         governance = assess_output(final_text, output_kind="memo")
         review_state = {"status": "not_required"}
-        if governance.get("high_risk") and _require_human_review(request):
-            queued = enqueue_review(
-                run_id,
-                kind="memo",
-                user_id=f"{tenant_id}:{raw_user_id}",
-                role=user_role,
-                summary=final_text,
-                assessment=governance,
-            )
-            review_state = {"status": queued.get("status", "pending")}
-            yield _sse("step", json.dumps({
-                "id": "human_review",
-                "label": "Memo queued for human review",
-                "review_status": queued.get("status", "pending"),
-            }))
-            if _governance_block_mode_enabled():
-                final_text = (
-                    "Policy block: high-risk memo is held for human review. "
-                    "No actionable recommendation is released until approved."
-                )
-
+        review_required = _require_human_review(request)
         compliance_pass, compliance_report = _apply_regulated_controls(
             user_scope=user_scope,
             ticker=ticker,
@@ -3896,6 +3958,27 @@ Permanent graph memory:
             final_text = (
                 "Policy block: regulated advisory controls prevented release of this memo. "
                 + " ".join(compliance_report.get("findings", []))
+            )
+
+        if governance.get("high_risk") and review_required and compliance_pass:
+            queued = enqueue_review(
+                run_id,
+                kind="memo",
+                user_id=f"{tenant_id}:{raw_user_id}",
+                role=user_role,
+                summary=final_text,
+                assessment=governance,
+                held_output=final_text,
+            )
+            review_state = {"status": queued.get("status", "pending")}
+            yield _sse("step", json.dumps({
+                "id": "human_review",
+                "label": "Memo queued for human review",
+                "review_status": queued.get("status", "pending"),
+            }))
+            final_text = (
+                "Policy block: high-risk memo is held for human review. "
+                f"Review run {run_id}; no actionable recommendation is released while status is pending."
             )
 
         for chunk in _chunk_text(final_text):
@@ -4274,11 +4357,22 @@ class AgenticQueryRequest(BaseModel):
     universe: list = Field(default_factory=list)
 
 
+def _select_agentic_runner():
+    """Pick the agentic engine. RAPHI_REACT_LOOP=1 routes to the owned LangGraph
+    hypothesis-elimination loop; otherwise the legacy deterministic pipeline. The
+    flag defaults off so existing behaviour and tests are unaffected."""
+    import os
+    if os.environ.get("RAPHI_REACT_LOOP", "") == "1":
+        from raphi.orchestrators.react_loop import run_react_loop
+        return run_react_loop
+    from raphi.orchestrators.agent_loop import run_agentic_query
+    return run_agentic_query
+
+
 @api.post("/agentic/query")
 async def agentic_query(req: AgenticQueryRequest):
     from backend.security import sanitize_user_input
     from backend.input_guardrail import classify_input_bucket
-    from raphi.orchestrators.agent_loop import run_agentic_query
 
     try:
         clean_query = sanitize_user_input(req.query)
@@ -4316,11 +4410,23 @@ async def agentic_query(req: AgenticQueryRequest):
     if req.universe:
         user_ctx["universe"] = [str(t).strip().upper() for t in req.universe if t]
 
-    state = run_agentic_query(
-        clean_query,
-        history=req.history or None,
-        user_context=user_ctx or None,
-    )
+    import os as _os
+    runner = _select_agentic_runner()
+    if _os.environ.get("RAPHI_REACT_LOOP", "") == "1":
+        state = runner(
+            clean_query,
+            history=req.history or None,
+            user_context={"validated_tickers": [
+                str(t).strip().upper() for t in (req.tickers or []) if t]},
+        )
+        from raphi.orchestrators.governance_node import apply_governance
+        state = apply_governance(state)
+    else:
+        state = runner(
+            clean_query,
+            history=req.history or None,
+            user_context=user_ctx or None,
+        )
 
     # Control Plane 2 — output gate. The loop's final_answer is the model-facing
     # answer; run it through the same deterministic guardrails the chat path uses

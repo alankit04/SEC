@@ -6,6 +6,7 @@ import re
 import threading
 import time
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -81,7 +82,7 @@ class AutonomyController:
         self._load()
 
     def _ensure_dir(self) -> None:
-        AUTONOMY_DIR.mkdir(parents=True, exist_ok=True)
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
 
     def _load(self) -> None:
         if not self.policy_file.exists():
@@ -594,6 +595,12 @@ class AutonomyController:
 class AutonomousMonitorManager:
     """Long-horizon autonomous monitor jobs with persisted state."""
 
+    TERMINAL_STATES = frozenset({"stopped", "completed", "failed", "interrupted"})
+    JOB_TRANSITIONS = {
+        "running": frozenset({"stopping", "completed", "failed"}),
+        "stopping": frozenset({"stopped", "failed"}),
+    }
+
     def __init__(self, state_file: Path = AUTONOMY_DIR / "monitor_jobs.json") -> None:
         self.state_file = state_file
         self._lock = threading.Lock()
@@ -607,12 +614,29 @@ class AutonomousMonitorManager:
     def _load(self) -> None:
         if not self.state_file.exists():
             return
+        recovered_jobs = False
         try:
             payload = json.loads(self.state_file.read_text(encoding="utf-8"))
             if isinstance(payload, dict):
                 self._jobs = dict(payload.get("jobs") or {})
+                # A persisted worker cannot still be running after process restart.
+                # Mark orphaned jobs honestly instead of exposing stale "running" state.
+                for job in self._jobs.values():
+                    if not isinstance(job, dict):
+                        continue
+                    if job.get("status") in {"running", "stopping"}:
+                        job["status"] = "interrupted"
+                        job["finished_at"] = time.time()
+                        job["termination_reason"] = "server_restarted"
+                        recovered_jobs = True
         except Exception:
             self._jobs = {}
+        if recovered_jobs:
+            try:
+                self._save()
+            except Exception:
+                # Keep the in-memory recovery even when the state file is read-only.
+                pass
 
     def _save(self) -> None:
         self._ensure_dir()
@@ -629,6 +653,14 @@ class AutonomousMonitorManager:
         events.append(event)
         job["last_event_at"] = time.time()
         job["events"] = events[-200:]
+
+    def _transition_job(self, job: dict[str, Any], new_status: str, **updates: Any) -> bool:
+        current_status = str(job.get("status") or "")
+        if new_status not in self.JOB_TRANSITIONS.get(current_status, ()):
+            return False
+        job["status"] = new_status
+        job.update(updates)
+        return True
 
     def _worker(self, *, job_id: str, signal_provider: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
         with self._lock:
@@ -689,7 +721,6 @@ class AutonomousMonitorManager:
             with self._lock:
                 self._append_event(job_id, event)
                 job = self._jobs.get(job_id, {})
-                job["status"] = "running"
                 if decisive:
                     job["decisive_signals"] = int(job.get("decisive_signals", 0) or 0) + 1
                     job["last_decisive_signal"] = event
@@ -701,11 +732,34 @@ class AutonomousMonitorManager:
             job = self._jobs.get(job_id)
             if job:
                 if stop_event.is_set():
-                    job["status"] = "stopped"
+                    transitioned = self._transition_job(
+                        job, "stopped", stopped_at=time.time(), finished_at=time.time()
+                    )
                 else:
-                    job["status"] = "completed"
-                job["finished_at"] = time.time()
-                self._save()
+                    transitioned = self._transition_job(
+                        job, "completed", finished_at=time.time()
+                    )
+                if transitioned:
+                    self._save()
+
+    def _run_worker_safely(
+        self,
+        *,
+        job_id: str,
+        signal_provider: Callable[[dict[str, Any]], dict[str, Any]],
+    ) -> None:
+        try:
+            self._worker(job_id=job_id, signal_provider=signal_provider)
+        except Exception as exc:
+            with self._lock:
+                job = self._jobs.get(job_id)
+                if job and self._transition_job(
+                    job,
+                    "failed",
+                    failure=str(exc)[:500],
+                    finished_at=time.time(),
+                ):
+                    self._save()
 
     def start_job(
         self,
@@ -732,45 +786,67 @@ class AutonomousMonitorManager:
             "status": "running",
             "created_at": time.time(),
             "started_at": time.time(),
+            "stopped_at": None,
             "decisive_signals": 0,
             "events": [],
         }
         with self._lock:
             self._jobs[job_id] = job
             self._stop_events[job_id] = threading.Event()
-            self._save()
+            try:
+                self._save()
+            except Exception:
+                self._jobs.pop(job_id, None)
+                self._stop_events.pop(job_id, None)
+                raise
         thread = threading.Thread(
-            target=self._worker,
+            target=self._run_worker_safely,
             kwargs={"job_id": job_id, "signal_provider": signal_provider},
             daemon=True,
             name=f"monitor-{job_id}",
         )
-        thread.start()
-        return job
+        try:
+            thread.start()
+        except Exception as exc:
+            with self._lock:
+                current = self._jobs.get(job_id)
+                if current and self._transition_job(
+                    current,
+                    "failed",
+                    failure=f"worker failed to start: {exc}"[:500],
+                    finished_at=time.time(),
+                ):
+                    self._save()
+        return self.get_job(job_id) or deepcopy(job)
 
     def list_jobs(self, *, user_scope: str | None = None, active_only: bool = False) -> list[dict[str, Any]]:
         with self._lock:
-            jobs = list(self._jobs.values())
+            jobs = deepcopy(list(self._jobs.values()))
         if user_scope:
             jobs = [job for job in jobs if str(job.get("user_scope")) == str(user_scope)]
         if active_only:
-            jobs = [job for job in jobs if job.get("status") == "running"]
+            jobs = [job for job in jobs if job.get("status") in {"running", "stopping"}]
         jobs.sort(key=lambda item: float(item.get("created_at", 0.0)), reverse=True)
         return jobs
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
             job = self._jobs.get(job_id)
-            return dict(job) if job else None
+            return deepcopy(job) if job else None
 
     def stop_job(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
-            event = self._stop_events.get(job_id)
-            if event:
-                event.set()
             job = self._jobs.get(job_id)
             if not job:
                 return None
-            job["status"] = "stopping"
+            if job.get("status") in self.TERMINAL_STATES:
+                return deepcopy(job)
+            event = self._stop_events.get(job_id)
+            if event:
+                event.set()
+            if job.get("status") == "stopping":
+                return deepcopy(job)
+            if not self._transition_job(job, "stopping"):
+                return deepcopy(job)
             self._save()
-            return dict(job)
+            return deepcopy(job)

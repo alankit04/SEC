@@ -31,6 +31,10 @@ _UNCERTAINTY_TERMS = [
 ]
 
 
+class ReviewTransitionError(ValueError):
+    """Raised when a review decision attempts to move a terminal item."""
+
+
 def _load_queue() -> dict[str, Any]:
     if not _QUEUE_PATH.exists():
         return {"items": []}
@@ -71,13 +75,23 @@ def assess_output(text: str, *, output_kind: str = "chat") -> dict[str, Any]:
     }
 
 
-def enqueue_review(run_id: str, *, kind: str, user_id: str, role: str, summary: str, assessment: dict[str, Any]) -> dict[str, Any]:
+def enqueue_review(
+    run_id: str,
+    *,
+    kind: str,
+    user_id: str,
+    role: str,
+    summary: str,
+    assessment: dict[str, Any],
+    held_output: str = "",
+) -> dict[str, Any]:
     item = {
         "run_id": run_id,
         "kind": kind,
         "user_id": user_id,
         "role": role,
         "summary": summary[:1200],
+        "held_output": held_output,
         "assessment": assessment,
         "status": "pending",
         "created_at": time.time(),
@@ -94,10 +108,22 @@ def enqueue_review(run_id: str, *, kind: str, user_id: str, role: str, summary: 
 
 def list_reviews(status: str | None = None) -> list[dict[str, Any]]:
     with _LOCK:
-        items = list(_load_queue().get("items", []))
+        items = [dict(item) for item in _load_queue().get("items", [])]
     if status:
         items = [i for i in items if i.get("status") == status]
+    # The queue is a summary view; reviewers can fetch full content explicitly.
+    for item in items:
+        item.pop("held_output", None)
     return items
+
+
+def get_review(run_id: str) -> dict[str, Any] | None:
+    """Return the full review item for an authorized reviewer detail view."""
+    with _LOCK:
+        for item in _load_queue().get("items", []):
+            if item.get("run_id") == run_id:
+                return dict(item)
+    return None
 
 
 def decide_review(run_id: str, *, decision: str, reviewer: str, note: str = "") -> dict[str, Any] | None:
@@ -107,6 +133,13 @@ def decide_review(run_id: str, *, decision: str, reviewer: str, note: str = "") 
         data = _load_queue()
         for item in data.get("items", []):
             if item.get("run_id") == run_id:
+                current_status = item.get("status", "pending")
+                if current_status == decision:
+                    return item
+                if current_status != "pending":
+                    raise ReviewTransitionError(
+                        f"review item is already {current_status}; terminal decisions cannot be changed"
+                    )
                 item["status"] = decision
                 item["reviewer"] = reviewer
                 item["decision_note"] = note[:500]

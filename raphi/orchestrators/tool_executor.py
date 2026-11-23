@@ -93,100 +93,100 @@ def _firecrawl_fallback(tool_name: str, kwargs: dict) -> dict | list | None:
     return None
 
 
+def call_tool(tool_name, **kwargs):
+    try:
+        if tool_name == "sec_filings":
+            from backend.edgar_live import get_recent_filings
+            ticker = kwargs["ticker"]
+            limit = kwargs.get("limit", 10)
+            results = get_recent_filings(
+                ticker,
+                forms=["10-K", "10-Q", "8-K"],
+                days=180,
+                limit=limit,
+            )
+            if results:
+                return results
+            from backend.sec_data import SECData
+            return SECData(base_path=None).ticker_filings(ticker, limit=limit)
+
+        elif tool_name == "edgar_live_summary":
+            from backend.edgar_live import get_ticker_live_summary
+            ticker = kwargs["ticker"]
+            result = get_ticker_live_summary(ticker, days=kwargs.get("days", 90))
+            if isinstance(result, dict):
+                result.setdefault("ticker", ticker)
+                result.setdefault("source_type", "sec")
+                result.setdefault("provider", "EDGAR live API")
+                result.setdefault("retrieved_at", _now_iso())
+            return result
+
+        elif tool_name == "stock_detail":
+            from backend.market_data import MarketData
+            result = MarketData().stock_detail(kwargs["ticker"])
+            if isinstance(result, dict):
+                result.setdefault("ticker", kwargs["ticker"])
+                result.setdefault("source_type", "market")
+                result.setdefault("provider", "MarketData")
+                result.setdefault("retrieved_at", _now_iso())
+                result.setdefault("timestamp", result.get("retrieved_at"))
+            return result
+
+        elif tool_name == "stock_news":
+            from backend.market_data import MarketData
+            ticker = kwargs["ticker"]
+            results = MarketData().stock_news(ticker, limit=kwargs.get("limit", 5))
+            return {
+                "ticker":       ticker,
+                "source_type":  "news",
+                "provider":     "Yahoo Finance news via yfinance",
+                "retrieved_at": _now_iso(),
+                "items":        results or [],
+            }
+
+        elif tool_name == "portfolio_snapshot":
+            from backend.portfolio_manager import PortfolioManager
+            result = PortfolioManager().snapshot()
+            if isinstance(result, dict):
+                result.setdefault("source_type", "portfolio")
+                result.setdefault("provider", "PortfolioManager")
+                result.setdefault("retrieved_at", _now_iso())
+            return result
+
+        elif tool_name == "ml_signal":
+            from backend.market_data import MarketData
+            from backend.ml_model import SignalEngine
+            from backend.filing_classifier import FilingClassifier
+            ticker = kwargs["ticker"]
+            detail = MarketData().stock_detail(ticker)
+            funds = {
+                "pe_ratio":       detail.get("pe_ratio")       if isinstance(detail, dict) else None,
+                "revenue_growth": detail.get("revenue_growth") if isinstance(detail, dict) else None,
+            }
+            result = SignalEngine().train_and_predict(ticker, funds)
+            if isinstance(result, dict):
+                result.setdefault("ticker", ticker)
+                result.setdefault("source_type", "model")
+                result.setdefault("provider", "SignalEngine")
+                result.setdefault("retrieved_at", _now_iso())
+                result.setdefault("timestamp", result.get("retrieved_at"))
+            # Filing text classifier — text-based signal from SEC filings
+            filing_result = FilingClassifier.get().classify(ticker, financials=funds)
+            if isinstance(result, dict) and isinstance(filing_result, dict):
+                result["filing_signal"]     = filing_result.get("signal")
+                result["filing_confidence"] = filing_result.get("confidence")
+                result["filing_reason"]     = filing_result.get("reason")
+                result["filing_source"]     = filing_result.get("source")
+            return result
+
+        else:
+            return {"error": f"Unknown tool: {tool_name}"}
+
+    except Exception as e:
+        return {"error": f"Tool {tool_name} unavailable: {e}"}
+
+
 def execute_plan(state: WorkflowState) -> WorkflowState:
-
-    def call_tool(tool_name, **kwargs):
-        try:
-            if tool_name == "sec_filings":
-                from backend.edgar_live import get_recent_filings
-                ticker = kwargs["ticker"]
-                limit = kwargs.get("limit", 10)
-                results = get_recent_filings(
-                    ticker,
-                    forms=["10-K", "10-Q", "8-K"],
-                    days=180,
-                    limit=limit,
-                )
-                if results:
-                    return results
-                from backend.sec_data import SECData
-                return SECData(base_path=None).ticker_filings(ticker, limit=limit)
-
-            elif tool_name == "edgar_live_summary":
-                from backend.edgar_live import get_ticker_live_summary
-                ticker = kwargs["ticker"]
-                result = get_ticker_live_summary(ticker, days=kwargs.get("days", 90))
-                if isinstance(result, dict):
-                    result.setdefault("ticker", ticker)
-                    result.setdefault("source_type", "sec")
-                    result.setdefault("provider", "EDGAR live API")
-                    result.setdefault("retrieved_at", _now_iso())
-                return result
-
-            elif tool_name == "stock_detail":
-                from backend.market_data import MarketData
-                result = MarketData().stock_detail(kwargs["ticker"])
-                if isinstance(result, dict):
-                    result.setdefault("ticker", kwargs["ticker"])
-                    result.setdefault("source_type", "market")
-                    result.setdefault("provider", "MarketData")
-                    result.setdefault("retrieved_at", _now_iso())
-                    result.setdefault("timestamp", result.get("retrieved_at"))
-                return result
-
-            elif tool_name == "stock_news":
-                from backend.market_data import MarketData
-                ticker = kwargs["ticker"]
-                results = MarketData().stock_news(ticker, limit=kwargs.get("limit", 5))
-                return {
-                    "ticker":       ticker,
-                    "source_type":  "news",
-                    "provider":     "Yahoo Finance news via yfinance",
-                    "retrieved_at": _now_iso(),
-                    "items":        results or [],
-                }
-
-            elif tool_name == "portfolio_snapshot":
-                from backend.portfolio_manager import PortfolioManager
-                result = PortfolioManager().snapshot()
-                if isinstance(result, dict):
-                    result.setdefault("source_type", "portfolio")
-                    result.setdefault("provider", "PortfolioManager")
-                    result.setdefault("retrieved_at", _now_iso())
-                return result
-
-            elif tool_name == "ml_signal":
-                from backend.market_data import MarketData
-                from backend.ml_model import SignalEngine
-                from backend.filing_classifier import FilingClassifier
-                ticker = kwargs["ticker"]
-                detail = MarketData().stock_detail(ticker)
-                funds = {
-                    "pe_ratio":       detail.get("pe_ratio")       if isinstance(detail, dict) else None,
-                    "revenue_growth": detail.get("revenue_growth") if isinstance(detail, dict) else None,
-                }
-                result = SignalEngine().train_and_predict(ticker, funds)
-                if isinstance(result, dict):
-                    result.setdefault("ticker", ticker)
-                    result.setdefault("source_type", "model")
-                    result.setdefault("provider", "SignalEngine")
-                    result.setdefault("retrieved_at", _now_iso())
-                    result.setdefault("timestamp", result.get("retrieved_at"))
-                # Filing text classifier — text-based signal from SEC filings
-                filing_result = FilingClassifier.get().classify(ticker, financials=funds)
-                if isinstance(result, dict) and isinstance(filing_result, dict):
-                    result["filing_signal"]     = filing_result.get("signal")
-                    result["filing_confidence"] = filing_result.get("confidence")
-                    result["filing_reason"]     = filing_result.get("reason")
-                    result["filing_source"]     = filing_result.get("source")
-                return result
-
-            else:
-                return {"error": f"Unknown tool: {tool_name}"}
-
-        except Exception as e:
-            return {"error": f"Tool {tool_name} unavailable: {e}"}
-
     for step in state.tool_plan:
         # Skip steps that already have a successful result from a previous attempt
         existing = state.retrieval_results.get(step.id)

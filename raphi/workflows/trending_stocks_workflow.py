@@ -464,7 +464,8 @@ def run_trending_stocks_workflow(query: str, universe=None, time_window="YTD", m
         ep.freshness_window_hours = freshness_req.max_age_hours
         ep.freshness_status = result.freshness_status
         ep.stale_reason = result.stale_reason
-        ep.refresh_attempted = should_refresh_citation(result)
+        ep.refresh_recommended = should_refresh_citation(result)
+        ep.refresh_attempted = False
         status_list.append({
             "evidence_id": ep.evidence_id,
             "freshness_status": ep.freshness_status,

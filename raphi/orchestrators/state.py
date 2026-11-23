@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field, asdict
-from typing import List, Dict, Optional, Any, Union
+from typing import List, Dict, Optional, Any, Union, ClassVar
 import uuid
 import datetime
 
@@ -54,6 +54,7 @@ class EvidencePacket:
     refresh_attempted: bool
     refresh_successful: bool
     stale_reason: Optional[str]
+    refresh_recommended: bool = False
 
 @dataclass
 class ClaimCitationMapEntry:
@@ -97,6 +98,59 @@ class ReflectionResult:
     suggested_plan_changes: List[dict]
 
 @dataclass
+class Hypothesis:
+    id: str
+    claim: str
+    status: str = "open"            # "open" | "eliminated" | "strengthened"
+    supporting_ev: List[str] = field(default_factory=list)
+    contradicting_ev: List[str] = field(default_factory=list)
+
+    VALID_STATUSES: ClassVar[frozenset[str]] = frozenset({"open", "eliminated", "strengthened"})
+    TRANSITIONS: ClassVar[dict[str, frozenset[str]]] = {
+        "open": frozenset({"eliminated", "strengthened"}),
+        "strengthened": frozenset({"eliminated"}),
+        "eliminated": frozenset({"strengthened"}),
+    }
+
+    def __post_init__(self) -> None:
+        if self.status not in self.VALID_STATUSES:
+            raise ValueError(f"invalid hypothesis status: {self.status!r}")
+
+    def can_transition_to(self, new_status: str) -> bool:
+        return new_status in self.TRANSITIONS.get(self.status, ())
+
+    def transition_to(self, new_status: str, observation_id: str) -> None:
+        if new_status not in self.VALID_STATUSES:
+            raise ValueError(f"invalid hypothesis status: {new_status!r}")
+        if not self.can_transition_to(new_status):
+            raise ValueError(
+                f"invalid hypothesis transition: {self.status!r} -> {new_status!r}"
+            )
+        self.status = new_status
+        evidence = self.contradicting_ev if new_status == "eliminated" else self.supporting_ev
+        if observation_id not in evidence:
+            evidence.append(observation_id)
+
+@dataclass
+class EvidenceRequest:
+    kind: str
+    subject: str
+    focus: str
+    discriminates: List[str] = field(default_factory=list)   # hypothesis ids
+
+@dataclass
+class ReasonStep:
+    kind: str                        # "setup" | "action" | "answer"
+    raw_text: str
+    need: Optional[str] = None
+    hypotheses: List["Hypothesis"] = field(default_factory=list)
+    updates: List[dict] = field(default_factory=list)   # {"hyp_id","new_status","observation_id","span"}
+    action: Optional["EvidenceRequest"] = None
+    answer: Optional[str] = None
+    citations: List[str] = field(default_factory=list)
+    parse_errors: List[str] = field(default_factory=list)
+
+@dataclass
 class WorkflowState:
     run_id: str
     user_query: str
@@ -132,6 +186,14 @@ class WorkflowState:
     citation_freshness_status: dict = field(default_factory=dict)
     final_answer: str = ""
     errors: List[dict] = field(default_factory=list)
+    # ── ReAct brain reasoning state ──
+    need: str = ""
+    hypotheses: List[Hypothesis] = field(default_factory=list)
+    transcript: List[ReasonStep] = field(default_factory=list)
+    rejections: List[dict] = field(default_factory=list)   # {"reason","target"}
+    iteration: int = 0
+    observations: Dict[str, str] = field(default_factory=dict)   # obs_id -> observation text
+    brain_descriptor: str = ""
 
     def to_dict(self):
         for trace in self.tool_trace:

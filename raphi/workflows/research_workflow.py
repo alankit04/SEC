@@ -142,7 +142,10 @@ def run_research_workflow(state: WorkflowState) -> WorkflowState:
         set_field(ep, "freshness_window_hours", freshness_req.max_age_hours)
         set_field(ep, "freshness_status", result.freshness_status)
         set_field(ep, "stale_reason", result.stale_reason)
-        set_field(ep, "refresh_attempted", should_refresh_citation(result))
+        set_field(ep, "refresh_recommended", should_refresh_citation(result))
+        # Freshness evaluation recommends whether a refresh is needed; it does
+        # not perform the network refresh itself.
+        set_field(ep, "refresh_attempted", False)
         set_field(ep, "refresh_successful", False)
         set_field(ep, "citation_age_hours", result.age_hours)
         status_list.append({

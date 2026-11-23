@@ -1,0 +1,58 @@
+"""Pure WorkflowState -> ReAct prompt. Model-independent: every Brain receives the
+identical prompt. Teaches the grammar, lists the evidence ontology, and replays the
+running transcript + observations so the (stateless) brain has full context."""
+from __future__ import annotations
+
+from raphi.orchestrators.evidence_resolver import EVIDENCE_KINDS
+
+STOP_SEQUENCES = ["Observation:"]
+
+_INSTRUCTIONS = """You are RAPHI's financial reasoning brain. Reason by ELIMINATION.
+First restate the user's real decision as `Need:`. Then list 2-4 competing,
+falsifiable `Hypotheses:` (H1, H2, ...). Each turn, request the single piece of
+evidence that best separates OPEN hypotheses, then update statuses. Every
+elimination MUST quote a verbatim span from the cited observation, or it is rejected.
+Finish with ONE direct `Answer:` citing only the observations that changed a
+hypothesis status.
+
+When a hypothesis turns on MATERIALITY (is a disclosed risk financially significant
+vs. boilerplate?), do not settle it from filing language alone — gather
+`financial_fundamentals` or `market_state` (e.g. revenue concentration, margins,
+size) to weigh it. Spend each action on the hypotheses still open; don't re-fetch
+the same evidence kind once it has answered.
+
+Grammar (emit only the relevant sections each turn):
+Need: <the real decision>
+Hypotheses:
+H1 <claim> [status: open]
+H2 <claim> [status: open]
+Update:
+H2 [eliminated] obs=<observation_id> span="<verbatim text from that observation>"
+Thought: <why this evidence discriminates>
+Action: <one evidence kind>
+Action Input: subject=<TICKER>; focus=<topic>; discriminates=H1,H2
+Answer: <one direct answer>
+Cites: <observation_ids>
+
+Available evidence kinds: {kinds}
+Stop after `Action Input:` (the system supplies the Observation).
+"""
+
+
+def build_prompt(state) -> str:
+    lines = [_INSTRUCTIONS.format(kinds=", ".join(sorted(EVIDENCE_KINDS)))]
+    lines.append(f"\nUser query: {state.user_query}")
+    if state.validated_tickers:
+        lines.append(f"Validated tickers (valid subjects): {', '.join(state.validated_tickers)}")
+    if state.need:
+        lines.append(f"\nNeed: {state.need}")
+    if state.hypotheses:
+        lines.append("Current hypotheses:")
+        for h in state.hypotheses:
+            lines.append(f"  {h.id} {h.claim} [status: {h.status}]")
+    if state.observations:
+        lines.append("\nObservations so far:")
+        for oid, text in state.observations.items():
+            lines.append(f"  {oid}: {text}")
+    lines.append("\nEmit your next reasoning step now.")
+    return "\n".join(lines)

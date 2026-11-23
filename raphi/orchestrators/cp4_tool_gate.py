@@ -1,0 +1,32 @@
+"""Control Plane 4 — the tool gate for the owned ReAct loop. Deny-by-default,
+evidence-aware. Enforces the four 'nothing more' rules: known kind, validated
+subject, request must discriminate an OPEN hypothesis, and per-kind/total budgets.
+Ported in spirit from a2a_executor_v2._scoped_tool_guard."""
+from __future__ import annotations
+
+from raphi.orchestrators.evidence_resolver import EVIDENCE_KINDS
+
+MAX_PER_KIND = 3
+MAX_TOTAL_REQUESTS = 10
+
+
+def check_request(request, state, counts: dict) -> tuple[bool, str]:
+    if request.kind not in EVIDENCE_KINDS:
+        return False, f"evidence type {request.kind!r} unavailable"
+
+    if request.subject and request.subject not in state.validated_tickers:
+        return False, f"subject {request.subject!r} not validated"
+
+    if not request.discriminates:
+        return False, "request must discriminate at least one open hypothesis (nothing more)"
+
+    open_ids = {h.id for h in state.hypotheses if h.status == "open"}
+    if not any(d in open_ids for d in request.discriminates):
+        return False, "request does not discriminate any open hypothesis"
+
+    if counts.get("__total__", 0) >= MAX_TOTAL_REQUESTS:
+        return False, "evidence budget exhausted (total)"
+    if counts.get(request.kind, 0) >= MAX_PER_KIND:
+        return False, f"evidence budget exhausted for kind {request.kind!r}"
+
+    return True, ""
