@@ -75,3 +75,52 @@ def test_semantic_verifier_uses_brain():
     assert v.verify("H2 diversified", "single-source components", "single-source") is True
     v2 = SemanticVerifier(ScriptedBrain(outputs=["INSUFFICIENT"]))
     assert v2.verify("H2 diversified", "weather is nice", "nice") is False
+
+
+from raphi.orchestrators.grounding import locate_span
+
+
+def test_locate_span_matches_decimal_entity_and_quote_variants():
+    obs = "The Company&#8217;s policy applies."
+    for span in ("Company’s", "Company's"):
+        location = locate_span(span, obs)
+        assert location is not None
+        assert obs[slice(*location)] == "Company&#8217;s"
+
+
+def test_locate_span_matches_hex_and_named_entities():
+    obs = "It&#x2019;s research &amp; development."
+    location = locate_span("It's research & development", obs)
+    assert location is not None
+    assert obs[slice(*location)] == "It&#x2019;s research &amp; development"
+
+
+def test_locate_span_matches_across_sentence_and_line_boundaries():
+    obs = "First sentence.\nSecond sentence continues."
+    location = locate_span("sentence. Second sentence", obs)
+    assert location is not None
+    assert obs[slice(*location)] == "sentence.\nSecond sentence"
+
+
+def test_locate_span_matches_unicode_and_entity_nonbreaking_spaces():
+    unicode_obs = "Revenue\u00a0increased."
+    entity_obs = "Revenue&nbsp;increased."
+    for obs in (unicode_obs, entity_obs):
+        location = locate_span("Revenue increased", obs)
+        assert location is not None
+        assert obs[slice(*location)] == obs[:-1]
+
+
+def test_locate_span_is_case_insensitive_and_rejects_nonmatches():
+    obs = "The COMPANY reported results."
+    assert locate_span("company REPORTED", obs) is not None
+    assert locate_span("company forecast", obs) is None
+    assert locate_span(" \t\n", obs) is None
+
+
+def test_locate_span_offsets_never_split_an_entity():
+    obs = "a &#8217;b"
+    location = locate_span("’b", obs)
+    assert location is not None
+    assert location[0] == obs.index("&")
+    assert obs[slice(*location)] == "&#8217;b"
