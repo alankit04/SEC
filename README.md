@@ -92,16 +92,25 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r backend/requirements.txt
 
 # 3. Set environment variables
-cp .env.example .env
-# Edit .env and add:
+# Create a file named .env in the repo root (it is gitignored) containing:
 #   RAPHI_API_KEY=your-local-api-key
 #   ANTHROPIC_API_KEY=your-anthropic-api-key
+# Optional:
+#   FIRECRAWL_API_KEY=your-firecrawl-api-key
+#   NEO4J_URI=..., NEO4J_USER=..., NEO4J_PASSWORD=...
+#   RAPHI_SESSION_SECRET=a-long-random-string
 ```
 
 ```bash
-# 4. Start the server
-python backend/raphi_server.py
+# 4. Start the server (from the repo root, with the virtual environment active)
+uvicorn backend.raphi_server:app --host 127.0.0.1 --port 9999 --env-file .env
 ```
+
+Email login is local-only; set RAPHI_SESSION_SECRET (separate from RAPHI_API_KEY) and RAPHI_ALLOW_REMOTE_EMAIL_LOGIN only behind real auth.
+
+Behind Docker or a reverse proxy the server sees the proxy or bridge IP rather than the browser's, so email login returns 403 there by design; the server does not trust `X-Forwarded-For`.
+
+The server does not load `.env` by itself; `--env-file .env` is what makes `ANTHROPIC_API_KEY` and the other variables visible to it.
 
 ```bash
 # 5. Open the UI
@@ -115,6 +124,15 @@ pytest -q
 
 The server runs on `127.0.0.1:9999`. The chat UI, REST API, and A2A agent endpoint are all served from the same process.
 
+### Configuration flags
+
+| Variable | Default | Effect |
+|---|---|---|
+| `RAPHI_REACT_LOOP` | on | The ReAct hypothesis-elimination loop is the agentic engine. Set to `0` (or `false`/`no`/`off`) to use the deprecated legacy rule-based pipeline. |
+| `RAPHI_LEGACY_CHAT_AGENTIC` | off | Deprecated. Set to `1` to re-enable the legacy agent attempt on `/api/chat`. Use `/api/agentic/query` instead. |
+| `RAPHI_SESSION_SECRET` | unset | Signs browser sessions issued by `POST /api/auth/login`. If unset, `RAPHI_API_KEY` is used. Set it to a value separate from `RAPHI_API_KEY`. |
+| `RAPHI_ALLOW_REMOTE_EMAIL_LOGIN` | off | Allows email login from non-loopback clients. Enable only behind real authentication. Sessions always get the `analyst` role. |
+
 ---
 
 ## What RAPHI Does Not Do
@@ -123,7 +141,7 @@ The server runs on `127.0.0.1:9999`. The chat UI, REST API, and A2A agent endpoi
 - **Does not provide regulated financial advice.** Outputs are research context. They are not investment recommendations under any securities regulation.
 - **Does not guarantee data accuracy.** Market data and SEC filings are retrieved from external sources. Verify independently before acting on any output.
 - **Model signals are not trade instructions.** XGBoost, Gradient Boosting, and GraphSAGE signals are probabilistic research context — not entry or exit signals for live trading.
-- **The full agentic loop is in active development.** The ReAct orchestration loop — where an LLM drives the plan, execute, and reflect steps through tool-use reasoning — is being built. Current research queries use rule-based orchestration with a direct Claude synthesis call.
+- **Does not guess when evidence is missing.** The ReAct hypothesis-elimination loop is the default agentic engine. Answers it cannot ground in retrieved evidence are returned as explicit UNCERTAIN results rather than guesses. The legacy rule-based pipeline remains only behind `RAPHI_REACT_LOOP=0` and is deprecated.
 - **The local filing classifier requires training.** The fine-tuned Qwen2.5 model needs to complete the training run on GPU before it replaces the Claude Haiku fallback.
 
 ---

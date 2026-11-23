@@ -8,6 +8,10 @@ services:
     environment:
       NEO4J_URI: http://neo4j:7474
       NEO4J_USER: neo4j
+      RAPHI_REACT_LOOP: "1"
+      # Email login (POST /api/auth/login) is loopback-only. Through this Docker
+      # port mapping the server sees the bridge IP, so email login returns 403.
+      # Do not enable RAPHI_ALLOW_REMOTE_EMAIL_LOGIN without real auth in front.
     depends_on:
       neo4j:
         condition: service_healthy
