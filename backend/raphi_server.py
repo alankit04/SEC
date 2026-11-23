@@ -28,6 +28,7 @@ Run:
 """
 
 import json
+import logging
 import math
 import os
 import re
@@ -107,6 +108,8 @@ from user_data_store import (
 from paths import COMPANY_TICKERS_FILE
 
 init_sentry()  # no-op
+
+logger = logging.getLogger("raphi.server")
 
 # ── Paths ─────────────────────────────────────────────────────────────
 BASE       = Path(__file__).parent.parent
@@ -3164,6 +3167,26 @@ class ChatRequest(BaseModel):
     agentic: bool = True
 
 
+_LEGACY_CHAT_AGENTIC_TRUE_VALUES = {"1", "true", "yes", "on"}
+_legacy_chat_agentic_warned = False
+
+
+def _legacy_chat_agentic_enabled() -> bool:
+    """The legacy SDK/swarm agentic attempt on /api/chat is DEPRECATED and off by
+    default. RAPHI_LEGACY_CHAT_AGENTIC=1 re-enables it; otherwise a chat request
+    with agentic=true takes the regular (non-agentic) chat path."""
+    global _legacy_chat_agentic_warned
+    value = os.environ.get("RAPHI_LEGACY_CHAT_AGENTIC", "").strip().lower()
+    enabled = value in _LEGACY_CHAT_AGENTIC_TRUE_VALUES
+    if enabled and not _legacy_chat_agentic_warned:
+        _legacy_chat_agentic_warned = True
+        logger.warning(
+            "RAPHI_LEGACY_CHAT_AGENTIC is set: the legacy /api/chat SDK agent-swarm "
+            "attempt is deprecated; use /api/agentic/query (ReAct loop) instead."
+        )
+    return enabled
+
+
 def _is_compact_mode(mode: str) -> bool:
     value = (mode or "").strip().lower()
     return value in {"compact", "fast", "lite"}
@@ -3458,7 +3481,9 @@ Presentation rules for the RAPHI web console:
                     "previous_failures": attempt_failures[-1] if attempt_failures else {},
                 }))
 
-            use_agentic_attempt = req.agentic and attempt == 1
+            use_agentic_attempt = (
+                req.agentic and attempt == 1 and _legacy_chat_agentic_enabled()
+            )
             if use_agentic_attempt:
                 yield _sse("step", json.dumps({
                     "id": "orchestrator",
@@ -4404,16 +4429,58 @@ class AgenticQueryRequest(BaseModel):
     universe: list = Field(default_factory=list)
 
 
+_REACT_LOOP_FALSE_VALUES = {"0", "false", "no", "off"}
+_legacy_agentic_runner_warned = False
+_REACT_MAX_TICKERS = 5
+
+
+def _react_loop_enabled() -> bool:
+    """The single reader of RAPHI_REACT_LOOP. The owned ReAct loop is the default
+    agentic engine; only an explicit false value (0/false/no/off) selects the
+    deprecated legacy deterministic pipeline."""
+    value = os.environ.get("RAPHI_REACT_LOOP", "").strip().lower()
+    return value not in _REACT_LOOP_FALSE_VALUES
+
+
 def _select_agentic_runner():
-    """Pick the agentic engine. RAPHI_REACT_LOOP=1 routes to the owned LangGraph
-    hypothesis-elimination loop; otherwise the legacy deterministic pipeline. The
-    flag defaults off so existing behaviour and tests are unaffected."""
-    import os
-    if os.environ.get("RAPHI_REACT_LOOP", "") == "1":
+    """Pick the agentic engine: the owned LangGraph hypothesis-elimination loop by
+    default, or the DEPRECATED legacy deterministic pipeline when
+    RAPHI_REACT_LOOP is set to a false value."""
+    global _legacy_agentic_runner_warned
+    if _react_loop_enabled():
         from raphi.orchestrators.react_loop import run_react_loop
         return run_react_loop
+    if not _legacy_agentic_runner_warned:
+        _legacy_agentic_runner_warned = True
+        logger.warning(
+            "RAPHI_REACT_LOOP is disabled: the legacy deterministic agentic pipeline "
+            "is deprecated; unset RAPHI_REACT_LOOP to use the ReAct loop."
+        )
     from raphi.orchestrators.agent_loop import run_agentic_query
     return run_agentic_query
+
+
+def _resolve_react_tickers(query: str, user_ctx: dict) -> list[str]:
+    """Candidate tickers from the query (plus any provided_tickers), kept only if
+    they validate by pure lookup — no onboarding/registration — de-duplicated in
+    order and capped, so the CP4 gate can admit evidence requests for them."""
+    from raphi.memory import ticker_registry as _ticker_registry
+    from raphi.orchestrators.planner import extract_tickers
+
+    validated: list[str] = []
+    for candidate in extract_tickers(query, user_ctx):
+        ticker = str(candidate or "").strip().upper()
+        if not ticker or ticker in validated:
+            continue
+        try:
+            ok = bool(_ticker_registry.validate_ticker(ticker).get("valid"))
+        except Exception:
+            ok = False
+        if ok:
+            validated.append(ticker)
+        if len(validated) >= _REACT_MAX_TICKERS:
+            break
+    return validated
 
 
 @api.post("/agentic/query")
@@ -4457,14 +4524,40 @@ async def agentic_query(req: AgenticQueryRequest):
     if req.universe:
         user_ctx["universe"] = [str(t).strip().upper() for t in req.universe if t]
 
-    import os as _os
     runner = _select_agentic_runner()
-    if _os.environ.get("RAPHI_REACT_LOOP", "") == "1":
+    if _react_loop_enabled():
+        validated_tickers = _resolve_react_tickers(clean_query, user_ctx)
+        if not validated_tickers:
+            import uuid
+
+            from raphi.orchestrators.state import WorkflowState
+
+            state = WorkflowState(
+                run_id=str(uuid.uuid4()),
+                user_query=clean_query,
+                intent="agentic",
+                risk_class="medium",
+                entities=[],
+                tickers=[],
+                final_answer=(
+                    "UNCERTAIN (no_valid_ticker): I couldn't identify a company in your "
+                    "question. Please name the company or its stock ticker you want me "
+                    "to research."
+                ),
+            )
+            state.add_uncertainty_flag("uncertain:no_valid_ticker")
+            state.outcome = {
+                "status": "UNCERTAIN",
+                "reason": "no_valid_ticker",
+                "survivors": [],
+                "eliminated": [],
+                "withheld_answer": None,
+            }
+            return _apply_agentic_output_guardrail(state)
         state = runner(
             clean_query,
             history=req.history or None,
-            user_context={"validated_tickers": [
-                str(t).strip().upper() for t in (req.tickers or []) if t]},
+            user_context={"validated_tickers": validated_tickers},
         )
         from raphi.orchestrators.governance_node import apply_governance
         state = apply_governance(state)
