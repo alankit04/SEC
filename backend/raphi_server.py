@@ -64,7 +64,7 @@ from ml_model          import SignalEngine
 from gnn_model         import GNNSignalEngine
 from portfolio_manager import PortfolioManager
 from a2a_executor_v2   import RaphiAgent, RaphiAgentExecutor
-from security          import TokenAuth, init_sentry, sanitize_user_input
+from security          import TokenAuth, init_sentry, issue_browser_session_token, sanitize_user_input
 from graph_memory      import GraphMemoryError, get_graph_memory
 from llm_guardrails    import GuardrailContext, validate_and_repair_response
 from conviction_store  import (
@@ -391,6 +391,53 @@ async def mcp_bridge_call(body: MCPBridgeRequest, request: Request):
 # DATA API SUB-ROUTER  (/api/*)
 # ══════════════════════════════════════════════════════════════════════
 api = APIRouter(prefix="/api", tags=["data"])
+
+
+class BrowserLoginRequest(BaseModel):
+    email: str
+    tenant: str = "local"
+
+
+_BROWSER_LOGIN_EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
+_BROWSER_SESSION_TTL_SECONDS = 60 * 60 * 12
+
+
+@api.post("/auth/login")
+@limiter.limit("10/minute")
+def browser_login(body: BrowserLoginRequest, request: Request):
+    """Issue a loopback-only browser session for the email-first dashboard login."""
+    client_host = request.client.host if request.client else ""
+    remote_login_allowed = os.environ.get("RAPHI_ALLOW_REMOTE_EMAIL_LOGIN", "").strip().lower() in {
+        "1", "true", "yes"
+    }
+    if client_host not in {"127.0.0.1", "::1", "localhost"} and not remote_login_allowed:
+        raise HTTPException(403, "Email login is restricted to loopback clients")
+
+    secret = os.environ.get("RAPHI_SESSION_SECRET", "").strip() or api_key
+    if not secret:
+        raise HTTPException(503, "session signing is not configured")
+
+    email = body.email.strip().lower()
+    if len(email) > 254 or not _BROWSER_LOGIN_EMAIL_RE.fullmatch(email):
+        raise HTTPException(422, "email must be a valid email address")
+
+    tenant = body.tenant.strip().lower() or "local"
+    if not re.fullmatch(r"[a-z0-9_-]{1,32}", tenant):
+        raise HTTPException(422, "tenant must contain 1-32 lowercase letters, numbers, underscores, or hyphens")
+
+    token = issue_browser_session_token(
+        user_id=email,
+        tenant=tenant,
+        role="analyst",
+        secret=secret,
+    )
+    return {
+        "token": token,
+        "user": email,
+        "tenant": tenant,
+        "role": "analyst",
+        "expires_in": _BROWSER_SESSION_TTL_SECONDS,
+    }
 
 
 # ── helpers ───────────────────────────────────────────────────────────
