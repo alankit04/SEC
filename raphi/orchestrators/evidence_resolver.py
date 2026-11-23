@@ -43,8 +43,11 @@ _SUMMARY_KEYS = (
 _IDENTIFIER_KEYS = frozenset({
     "ticker", "name", "source_type", "provider", "retrieved_at", "source",
     "source_name", "symbol", "cik", "company", "company_name", "url",
-    "canonical_url", "query_used", "timestamp",
+    "canonical_url", "query_used", "timestamp", "period_days", "days",
 })
+
+_RECORDS_SHOWN = 5
+_RECORDS_NOTE = "Records are filing metadata only; filing text was not retrieved."
 
 UNAVAILABLE_REASONS = frozenset({
     "no_filings", "filing_not_identifiable", "fetch_failed", "no_filing_text",
@@ -112,6 +115,54 @@ def _unavailable(kind: str, subject: str, reason: str, detail: str = "") -> Reso
                             packets=[], unavailable=marker)
 
 
+def _is_record(item) -> bool:
+    return isinstance(item, dict) and ("form" in item or "filed" in item)
+
+
+def _format_record(rec: dict) -> str:
+    form = str(rec.get("form") or "").strip() or "filing"
+    text = form
+    filed = str(rec.get("filed") or "").strip()
+    if filed:
+        text += f" filed {filed}"
+    report_date = str(rec.get("report_date") or "").strip()
+    if report_date:
+        text += f" (report date {report_date})"
+    accession = str(rec.get("accession") or "").strip()
+    if accession:
+        text += f", accession {accession}"
+    return text
+
+
+def _record_lines(result: dict) -> list[str]:
+    """One line per list-valued field holding filing records (dicts with a
+    ``form`` or ``filed`` key), in the dict's key order. Empty list fields are
+    listed as zero records only when some other field carries records."""
+    record_fields = [k for k, v in result.items()
+                     if isinstance(v, list) and v and any(_is_record(i) for i in v)]
+    if not record_fields:
+        return []
+    window = result.get("period_days", result.get("days"))
+    window_text = f" in the last {window} days" if window not in (None, "") else ""
+    lines = []
+    for k, v in result.items():
+        if not isinstance(v, list):
+            continue
+        if not v:
+            lines.append(f"{k}: 0 records{window_text}")
+            continue
+        if k not in record_fields:
+            continue
+        records = [i for i in v if _is_record(i)]
+        shown = "; ".join(_format_record(r) for r in records[:_RECORDS_SHOWN])
+        line = f"{k}: {len(records)} record(s){window_text}: {shown}"
+        if len(records) > _RECORDS_SHOWN:
+            line += f" (+{len(records) - _RECORDS_SHOWN} more)"
+        lines.append(line)
+    lines.append(_RECORDS_NOTE)
+    return lines
+
+
 def _summarize(kind: str, focus: str, result) -> str:
     """Compact, focused observation text — never the whole payload."""
     head = f"[{kind} | focus: {focus}] "
@@ -125,6 +176,9 @@ def _summarize(kind: str, focus: str, result) -> str:
                 if k == "raw_excerpt":
                     value = _clip_to_sentences(str(value), 600)
                 parts.append(f"{k}={value}")
+        records = _record_lines(result)
+        if records:
+            return head + "\n".join(["; ".join(parts)] + records if parts else records)
         return head + "; ".join(parts) if parts else head + _clip_to_sentences(str(result), 600)
     if isinstance(result, list):
         rows = []
