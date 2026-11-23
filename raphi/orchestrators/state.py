@@ -194,7 +194,9 @@ class WorkflowState:
     rejections: List[dict] = field(default_factory=list)   # {"reason","target"}
     iteration: int = 0
     observations: Dict[str, str] = field(default_factory=dict)   # obs_id -> observation text
-    evidence_status: dict = field(default_factory=dict)   # obs_id -> {"status","kind","subject",...}
+    # obs_id -> {"status","kind","subject",...}; status is "ok", "unavailable" or
+    # "metadata_only" (filing records only, no filing text: never grounds a status change)
+    evidence_status: dict = field(default_factory=dict)
     brain_descriptor: str = ""
 
     def to_dict(self):

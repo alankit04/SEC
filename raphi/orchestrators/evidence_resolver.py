@@ -71,6 +71,10 @@ class ResolvedEvidence:
     observation_text: str
     packets: list = field(default_factory=list)
     unavailable: EvidenceUnavailable | None = None
+    # True when the result is only filing-record metadata (form, filed date,
+    # accession, ...) with no event or filing text: it may guide the next
+    # request but can never ground a hypothesis status change.
+    metadata_only: bool = False
 
 
 _SENTENCE_END = re.compile(r"[.?!](?=\s)|\n")
@@ -335,6 +339,28 @@ def _is_empty_result(result) -> bool:
     return False
 
 
+def _is_record_list(value) -> bool:
+    return isinstance(value, list) and bool(value) and all(_is_record(i) for i in value)
+
+
+def _is_metadata_only(result) -> bool:
+    """A dict whose only substantive content is filing-record lists.
+
+    Identifier keys are ignored; any other substantive value (a scalar such as
+    price or summary text, or a non-record list/dict) means real content."""
+    if not isinstance(result, dict):
+        return False
+    has_records = False
+    for k, v in result.items():
+        if k in _IDENTIFIER_KEYS or not _is_substantive_value(v):
+            continue
+        if _is_record_list(v):
+            has_records = True
+            continue
+        return False
+    return has_records
+
+
 def resolve(request, state) -> ResolvedEvidence:
     if request.kind not in EVIDENCE_KINDS:
         return _unavailable(request.kind, request.subject, "unknown_kind",
@@ -353,4 +379,5 @@ def resolve(request, state) -> ResolvedEvidence:
     return ResolvedEvidence(
         observation_text=_summarize(request.kind, request.focus, result),
         packets=packets,
+        metadata_only=_is_metadata_only(result),
     )

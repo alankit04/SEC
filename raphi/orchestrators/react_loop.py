@@ -145,6 +145,16 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 ctx["reprompt"] = reason
                 rejected = True
                 continue
+            if cited_status.get("status") == "metadata_only":
+                reason = (f"observation {upd.get('observation_id')} lists filing records "
+                          "(filing metadata only) and holds no filing text, so it cannot "
+                          "ground a status change; request filing_disclosure to retrieve "
+                          "filing text")
+                state.rejections.append({"reason": "cites_metadata_only",
+                                         "target": hyp_id})
+                ctx["reprompt"] = reason
+                rejected = True
+                continue
 
             ok, why = validate_elimination(upd, state.observations)
             if not ok:
@@ -236,8 +246,11 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
             state.observations[obs_id] = screened.get("text", resolved.observation_text)
             state.retrieval_results[obs_id] = resolved.packets
+            # Metadata-only records are shown to the brain (they guide the next
+            # request) but never ground a status change; they do not exhaust the kind.
             state.evidence_status[obs_id] = {
-                "status": "ok", "kind": req.kind, "subject": req.subject,
+                "status": "metadata_only" if resolved.metadata_only else "ok",
+                "kind": req.kind, "subject": req.subject,
             }
         ctx["budget"][req.kind] = ctx["budget"].get(req.kind, 0) + 1
         ctx["budget"]["__total__"] = ctx["budget"].get("__total__", 0) + 1

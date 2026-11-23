@@ -23,7 +23,8 @@ the same evidence kind once it has answered.
 
 An observation that starts with `[EVIDENCE UNAVAILABLE` contains no evidence and
 must never be quoted or cited. If a kind is unavailable, request a different kind
-or answer with what is already grounded.
+or answer with what is already grounded. An observation containing "filing metadata
+only" can guide your next request but can never be quoted to change a hypothesis status.
 
 Grammar (emit only the relevant sections each turn):
 Need: <the real decision>

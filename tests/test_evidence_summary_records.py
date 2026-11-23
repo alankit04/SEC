@@ -124,7 +124,7 @@ def test_existing_empty_behaviors_still_hold(monkeypatch):
         assert er.resolve(_req(), _state()).unavailable.reason == reason, payload
 
 
-def test_rendered_quote_is_grounded_and_elimination_accepted(monkeypatch):
+def test_rendered_quote_is_grounded_but_metadata_only_elimination_rejected(monkeypatch):
     _patch(monkeypatch, SUMMARY)
     text = er.resolve(_req(), _state()).observation_text
     assert grounding.span_grounded("8-K filed 2026-11-09", text)
@@ -136,5 +136,5 @@ def test_rendered_quote_is_grounded_and_elimination_accepted(monkeypatch):
                            brain=ScriptedBrain(outputs=[SETUP, good]),
                            user_context={"validated_tickers": ["AAPL"]})
     h2 = next(h for h in state.hypotheses if h.id == "H2")
-    assert h2.status == "eliminated" and "ev_1" in h2.contradicting_ev
-    assert not any(r["target"] == "H2" for r in state.rejections)
+    assert h2.status == "open" and "ev_1" not in h2.contradicting_ev
+    assert {"reason": "cites_metadata_only", "target": "H2"} in state.rejections
