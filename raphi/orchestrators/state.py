@@ -185,6 +185,7 @@ class WorkflowState:
     eval_status: dict = field(default_factory=dict)
     citation_freshness_status: dict = field(default_factory=dict)
     final_answer: str = ""
+    outcome: dict = field(default_factory=dict)
     errors: List[dict] = field(default_factory=list)
     # ── ReAct brain reasoning state ──
     need: str = ""

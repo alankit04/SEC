@@ -28,3 +28,11 @@ def test_workflowstate_has_reasoning_fields():
     assert st.hypotheses == [] and st.transcript == []
     assert st.rejections == [] and st.iteration == 0
     assert st.observations == {} and st.brain_descriptor == ""
+
+
+def test_workflowstate_to_dict_includes_outcome():
+    st = WorkflowState(run_id="r", user_query="q", intent="company_factual",
+                       risk_class="low", entities=[], tickers=[])
+    st.outcome = {"status": "UNCERTAIN", "reason": "multiple_open"}
+
+    assert st.to_dict()["outcome"] == st.outcome

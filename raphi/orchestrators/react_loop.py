@@ -9,6 +9,7 @@ behind (governance + CP2, applied by the caller); the brain is powerful inside t
 loop and untrusted at the boundaries."""
 from __future__ import annotations
 
+import re
 import uuid
 from typing import TypedDict
 
@@ -24,6 +25,7 @@ from raphi.brain.factory import get_brain
 from backend.retrieval_guardrail import screen_retrieval_result
 
 ITERATION_CAP = 8
+MAX_NOOP_REFUNDS = 3
 
 
 class _Tick(TypedDict, total=False):
@@ -41,7 +43,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
     the_brain = brain or get_brain()
     state.brain_descriptor = getattr(the_brain, "descriptor", "")
     ctx = {"brain": the_brain, "verifier": verifier, "budget": {},
-           "pending_action": None, "final_answer": None, "reprompt": ""}
+           "pending_action": None, "final_answer": None, "reprompt": "",
+           "noop_refunds": 0}
 
     def reason(_: _Tick) -> _Tick:
         state.iteration += 1
@@ -82,8 +85,20 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
 
         staged_updates = []
         seen_update_ids = set()
+        saw_noop_update = False
         for upd in step.updates:
             hyp_id = upd.get("hyp_id", "")
+            hypothesis = available_hypotheses.get(hyp_id)
+
+            # The prompt restates every hypothesis status. Treat an echoed status
+            # as a harmless no-op rather than an invalid transition or a second
+            # attempt to ground the same elimination.
+            if (hypothesis is not None
+                    and upd.get("new_status", "") in hypothesis.VALID_STATUSES
+                    and upd.get("new_status", "") == hypothesis.status):
+                saw_noop_update = True
+                continue
+
             if hyp_id in seen_update_ids:
                 reason = f"hypothesis {hyp_id} may only be updated once per reasoning step"
                 state.rejections.append({"reason": "duplicate_hypothesis_update", "target": hyp_id})
@@ -92,7 +107,6 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 continue
             seen_update_ids.add(hyp_id)
 
-            hypothesis = available_hypotheses.get(hyp_id)
             if hypothesis is None:
                 reason = f"hypothesis {hyp_id!r} does not exist"
                 state.rejections.append({"reason": "unknown_hypothesis", "target": hyp_id})
@@ -107,6 +121,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 ctx["reprompt"] = reason
                 rejected = True
                 continue
+
             if not hypothesis.can_transition_to(new_status):
                 reason = f"invalid hypothesis transition: {hypothesis.status!r} -> {new_status!r}"
                 state.rejections.append({"reason": "invalid_hypothesis_transition", "target": hyp_id})
@@ -116,7 +131,12 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
 
             ok, why = validate_elimination(upd, state.observations)
             if not ok:
-                state.rejections.append({"reason": "ungrounded_elimination",
+                rejection_reason = (
+                    "ungrounded_resurrection"
+                    if hypothesis.status == "eliminated" and new_status == "strengthened"
+                    else "ungrounded_elimination"
+                )
+                state.rejections.append({"reason": rejection_reason,
                                          "target": hyp_id})
                 ctx["reprompt"] = why
                 rejected = True
@@ -140,6 +160,18 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         else:
             ctx["pending_action"] = step.action if step.kind == "action" else None
             ctx["final_answer"] = step.answer if step.kind == "answer" else None
+
+        noop_only = (
+            saw_noop_update
+            and not rejected
+            and not staged_hypotheses
+            and not staged_updates
+            and step.action is None
+            and step.answer is None
+        )
+        if noop_only and ctx["noop_refunds"] < MAX_NOOP_REFUNDS:
+            state.iteration -= 1
+            ctx["noop_refunds"] += 1
         return {"tick": state.iteration}
 
     def act(_: _Tick) -> _Tick:
@@ -161,35 +193,78 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         return {"tick": state.iteration}
 
     def finalize(_: _Tick) -> _Tick:
-        if ctx["final_answer"]:
-            ok, _why = validate_answer(state)
-            if ok:
-                state.final_answer = ctx["final_answer"]
+        survivors = [h for h in state.hypotheses if h.status != "eliminated"]
+        eliminated = [h for h in state.hypotheses if h.status == "eliminated"]
+
+        def record_outcome(status: str, reason: str, withheld_answer: str | None) -> None:
+            state.outcome = {
+                "status": status,
+                "reason": reason,
+                "survivors": [h.id for h in survivors],
+                "eliminated": [h.id for h in eliminated],
+                "withheld_answer": withheld_answer,
+            }
+
+        def conclude(answer: str, withheld_answer: str | None = None) -> None:
+            state.final_answer = answer
+            record_outcome("CONCLUDED", "single_survivor", withheld_answer)
+
+        def synthesized_lone_survivor_conclusion() -> str:
+            # This helper is called only for the one-survivor, at-least-one-
+            # elimination path below.
+            h = survivors[0]
+            cites = sorted({e for el in eliminated for e in el.contradicting_ev})
+            ruled_out = "; ".join(
+                f"{el.claim!r} (contradicted by {', '.join(el.contradicting_ev)})"
+                for el in eliminated)
+            return (
+                f"Conclusion: {h.claim}"
+                + (f" [cites: {', '.join(cites)}]" if cites else "")
+                + f"\nThe competing explanations were eliminated on cited evidence: {ruled_out}."
+            )
+
+        def answer_references_survivor(answer: str) -> bool:
+            h = survivors[0]
+            if re.search(rf"(?<!\w){re.escape(h.id)}(?!\w)", answer, re.IGNORECASE):
+                return True
+            normalized_answer = " ".join(answer.split()).casefold()
+            normalized_claim = " ".join(h.claim.split()).casefold()
+            return normalized_claim in normalized_answer
+
+        def mark_uncertain(reason: str, *, unsupported_answer: bool = False) -> None:
+            state.final_answer = (
+                f"UNCERTAIN ({reason}): I could not conclude with the available evidence. "
+                f"Remaining open: {[h.claim for h in survivors]}. "
+                f"Eliminated: {[h.claim for h in eliminated]}."
+            )
+            if unsupported_answer:
+                state.final_answer += "\n\n[unsupported: answer cited non-discriminating evidence]"
+            state.add_uncertainty_flag(f"uncertain:{reason}")
+            record_outcome("UNCERTAIN", reason, ctx["final_answer"])
+
+        if len(survivors) == 1 and eliminated:
+            if ctx["final_answer"]:
+                ok, _why = validate_answer(state)
+                if ok:
+                    if answer_references_survivor(ctx["final_answer"]):
+                        conclude(ctx["final_answer"])
+                    else:
+                        state.add_uncertainty_flag("answer_rewritten_to_survivor")
+                        conclude(synthesized_lone_survivor_conclusion(),
+                                 ctx["final_answer"])
+                else:
+                    state.add_uncertainty_flag("answer_unsupported_citations")
+                    mark_uncertain("answer_cites_non_discriminating_evidence",
+                                   unsupported_answer=True)
             else:
-                state.final_answer = (ctx["final_answer"] +
-                    "\n\n[unsupported: answer cited non-discriminating evidence]")
-                state.uncertainty_flags.append("answer_unsupported_citations")
+                conclude(synthesized_lone_survivor_conclusion())
+        elif not survivors:
+            mark_uncertain("no_survivors")
+        elif len(survivors) == 1:
+            mark_uncertain("no_grounded_elimination")
         else:
-            survivors = [h for h in state.hypotheses if h.status != "eliminated"]
-            eliminated = [h for h in state.hypotheses if h.status == "eliminated"]
-            if len(survivors) == 1 and eliminated:
-                # Lone survivor: the eliminations did the work. Synthesize the
-                # conclusion from the surviving hypothesis and the cited evidence
-                # that killed its competitors — a grounded answer, not a punt.
-                h = survivors[0]
-                cites = sorted({e for el in eliminated for e in el.contradicting_ev})
-                ruled_out = "; ".join(
-                    f"{el.claim!r} (contradicted by {', '.join(el.contradicting_ev)})"
-                    for el in eliminated)
-                state.final_answer = (
-                    f"Conclusion: {h.claim}"
-                    + (f" [cites: {', '.join(cites)}]" if cites else "")
-                    + f"\nThe competing explanations were eliminated on cited evidence: {ruled_out}.")
-            else:
-                state.final_answer = (
-                    "I could not conclude with the available evidence. "
-                    f"Remaining open: {[h.claim for h in survivors]}. "
-                    f"Eliminated: {[h.claim for h in eliminated]}.")
+            reason = "iteration_cap" if state.iteration >= ITERATION_CAP else "multiple_open"
+            mark_uncertain(reason)
         return {"tick": state.iteration}
 
     def route_after_reason(_: _Tick) -> str:
