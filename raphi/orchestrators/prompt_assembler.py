@@ -21,6 +21,10 @@ vs. boilerplate?), do not settle it from filing language alone — gather
 size) to weigh it. Spend each action on the hypotheses still open; don't re-fetch
 the same evidence kind once it has answered.
 
+An observation that starts with `[EVIDENCE UNAVAILABLE` contains no evidence and
+must never be quoted or cited. If a kind is unavailable, request a different kind
+or answer with what is already grounded.
+
 Grammar (emit only the relevant sections each turn):
 Need: <the real decision>
 Hypotheses:

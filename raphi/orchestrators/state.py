@@ -194,6 +194,7 @@ class WorkflowState:
     rejections: List[dict] = field(default_factory=list)   # {"reason","target"}
     iteration: int = 0
     observations: Dict[str, str] = field(default_factory=dict)   # obs_id -> observation text
+    evidence_status: dict = field(default_factory=dict)   # obs_id -> {"status","kind","subject",...}
     brain_descriptor: str = ""
 
     def to_dict(self):

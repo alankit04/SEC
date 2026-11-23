@@ -28,6 +28,12 @@ ITERATION_CAP = 8
 MAX_NOOP_REFUNDS = 3
 
 
+def _normalize_focus(focus: str) -> str:
+    """Lower-case, punctuation to spaces, whitespace collapsed — the focus part
+    of an exhaustion key, shared by the recording and the checking side."""
+    return " ".join(re.sub(r"[^\w\s]", " ", (focus or "").lower()).split())
+
+
 class _Tick(TypedDict, total=False):
     tick: int
 
@@ -44,7 +50,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
     state.brain_descriptor = getattr(the_brain, "descriptor", "")
     ctx = {"brain": the_brain, "verifier": verifier, "budget": {},
            "pending_action": None, "final_answer": None, "reprompt": "",
-           "noop_refunds": 0}
+           "noop_refunds": 0, "exhausted": set()}
 
     def reason(_: _Tick) -> _Tick:
         state.iteration += 1
@@ -129,6 +135,17 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 rejected = True
                 continue
 
+            cited_status = state.evidence_status.get(upd.get("observation_id", ""), {})
+            if cited_status.get("status") == "unavailable":
+                reason = (f"observation {upd.get('observation_id')} is EVIDENCE UNAVAILABLE "
+                          f"({cited_status.get('reason')}): it holds no evidence and cannot "
+                          "ground a status change")
+                state.rejections.append({"reason": "cites_unavailable_evidence",
+                                         "target": hyp_id})
+                ctx["reprompt"] = reason
+                rejected = True
+                continue
+
             ok, why = validate_elimination(upd, state.observations)
             if not ok:
                 rejection_reason = (
@@ -176,6 +193,23 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
 
     def act(_: _Tick) -> _Tick:
         req = ctx["pending_action"]
+        focus_key = (req.kind, req.subject, _normalize_focus(req.focus))
+        if (req.kind, req.subject) in ctx["exhausted"] or focus_key in ctx["exhausted"]:
+            state.rejections.append({"reason": "evidence_kind_exhausted",
+                                     "target": f"{req.kind}:{req.subject}"})
+            if (req.kind, req.subject) in ctx["exhausted"]:
+                ctx["reprompt"] = (
+                    f"evidence kind {req.kind!r} already returned EVIDENCE UNAVAILABLE for "
+                    f"{req.subject!r}; request a different evidence kind or give a final "
+                    "Answer with what is already grounded")
+            else:
+                ctx["reprompt"] = (
+                    f"evidence kind {req.kind!r} already returned no matching passage for "
+                    f"{req.subject!r} with focus {req.focus!r}; try a different focus or "
+                    "a different evidence kind, or give a final Answer with what is "
+                    "already grounded")
+            ctx["pending_action"] = None
+            return {"tick": state.iteration}
         ok, why = check_request(req, state, ctx["budget"])
         if not ok:
             state.rejections.append({"reason": "gate_denied", "target": why})
@@ -183,10 +217,28 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             ctx["pending_action"] = None
             return {"tick": state.iteration}
         resolved = resolve(req, state)
-        screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
         obs_id = f"ev_{len(state.observations) + 1}"
-        state.observations[obs_id] = screened.get("text", resolved.observation_text)
-        state.retrieval_results[obs_id] = resolved.packets
+        if resolved.unavailable is not None:
+            # Retrieval failed loudly: show the brain the explicit unavailable
+            # notice, record why, and never treat it as retrieved evidence.
+            state.observations[obs_id] = resolved.observation_text
+            state.evidence_status[obs_id] = {
+                "status": "unavailable", "reason": resolved.unavailable.reason,
+                "kind": req.kind, "subject": req.subject,
+            }
+            if resolved.unavailable.reason == "no_matching_passage":
+                # The source was retrieved; only this focus matched nothing, so a
+                # different focus on the same subject may still resolve.
+                ctx["exhausted"].add(focus_key)
+            else:
+                ctx["exhausted"].add((req.kind, req.subject))
+        else:
+            screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
+            state.observations[obs_id] = screened.get("text", resolved.observation_text)
+            state.retrieval_results[obs_id] = resolved.packets
+            state.evidence_status[obs_id] = {
+                "status": "ok", "kind": req.kind, "subject": req.subject,
+            }
         ctx["budget"][req.kind] = ctx["budget"].get(req.kind, 0) + 1
         ctx["budget"]["__total__"] = ctx["budget"].get("__total__", 0) + 1
         ctx["pending_action"] = None

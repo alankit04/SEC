@@ -6,8 +6,8 @@ SETUP = ("Need: decide if AAPL supply chain risk is material\n"
          "Hypotheses:\n"
          "H1 concentrated single-source exposure [status: open]\n"
          "H2 diversified and immaterial [status: open]\n"
-         "Thought: fetch filing disclosure to separate H1/H2\n"
-         "Action: filing_disclosure\n"
+         "Thought: fetch material events to separate H1/H2\n"
+         "Action: material_events\n"
          "Action Input: subject=AAPL; focus=supplier concentration; discriminates=H1,H2\n")
 
 
