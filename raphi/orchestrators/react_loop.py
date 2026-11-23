@@ -70,11 +70,6 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 continue
             existing = available_hypotheses.get(hypothesis.id)
             if existing:
-                if existing.claim != hypothesis.claim or existing.status != hypothesis.status:
-                    reason = f"hypothesis {hypothesis.id} must retain its current claim and status"
-                    state.rejections.append({"reason": "hypothesis_restatement_mismatch", "target": hypothesis.id})
-                    ctx["reprompt"] = reason
-                    rejected = True
                 continue
             if hypothesis.status != "open":
                 reason = f"new hypothesis {hypothesis.id} must start open"

@@ -67,3 +67,66 @@ def test_non_termination_hits_cap(monkeypatch):
     state = run_react_loop("q", brain=brain, user_context=_ctx())
     assert state.iteration >= ITERATION_CAP
     assert "could not conclude" in state.final_answer.lower()
+
+
+def test_restatement_with_paraphrased_claim_is_ignored(monkeypatch):
+    import raphi.orchestrators.evidence_resolver as er
+    monkeypatch.setattr(er, "call_tool",
+                        lambda name, **kw: {"ticker": "AAPL", "raw_excerpt": "x"})
+    restatement = ("H1 supplier reliance is concentrated [status: open]\n"
+                   "Answer: The original H1 remains under consideration.\n"
+                   "Cites: ev_1\n")
+    brain = ScriptedBrain(outputs=[SETUP, restatement])
+
+    state = run_react_loop("Is AAPL supply chain risky?", brain=brain,
+                           user_context=_ctx())
+
+    h1 = next(h for h in state.hypotheses if h.id == "H1")
+    assert h1.claim == "concentrated single-source exposure"
+    assert not state.rejections
+    assert state.final_answer.startswith("The original H1 remains under consideration.")
+
+
+def test_restatement_with_different_status_is_ignored(monkeypatch):
+    import raphi.orchestrators.evidence_resolver as er
+    monkeypatch.setattr(
+        er, "call_tool",
+        lambda name, **kw: {"ticker": "AAPL", "raw_excerpt": "supplier diversification is absent"},
+    )
+    eliminate = ('Update:\n'
+                 'H1 [eliminated] obs=ev_1 span="absent"\n')
+    restatement = ("H1 concentrated single-source exposure [status: open]\n"
+                   "Answer: H1 was eliminated on the evidence.\n"
+                   "Cites: ev_1\n")
+    brain = ScriptedBrain(outputs=[SETUP, eliminate, restatement])
+
+    state = run_react_loop("Is AAPL supply chain risky?", brain=brain,
+                           user_context=_ctx())
+
+    h1 = next(h for h in state.hypotheses if h.id == "H1")
+    assert h1.status == "eliminated"
+    assert not state.rejections
+    assert state.final_answer.startswith("H1 was eliminated on the evidence.")
+
+
+def test_duplicate_new_hypothesis_id_is_rejected(monkeypatch):
+    import raphi.orchestrators.evidence_resolver as er
+    monkeypatch.setattr(er, "call_tool", lambda name, **kw: {"ticker": "AAPL"})
+    duplicate = ("H1 first explanation [status: open]\n"
+                 "H1 second explanation [status: open]\n")
+    state = run_react_loop("q", brain=ScriptedBrain(outputs=[duplicate]),
+                           user_context=_ctx())
+
+    assert any(r["reason"] == "duplicate_hypothesis" and r["target"] == "H1"
+               for r in state.rejections)
+
+
+def test_new_hypothesis_with_non_open_status_is_rejected(monkeypatch):
+    import raphi.orchestrators.evidence_resolver as er
+    monkeypatch.setattr(er, "call_tool", lambda name, **kw: {"ticker": "AAPL"})
+    closed = "H1 already ruled out [status: eliminated]\n"
+    state = run_react_loop("q", brain=ScriptedBrain(outputs=[closed]),
+                           user_context=_ctx())
+
+    assert any(r["reason"] == "new_hypothesis_not_open" and r["target"] == "H1"
+               for r in state.rejections)
