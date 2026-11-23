@@ -507,6 +507,22 @@ async def chat(req: ChatRequest):
 # ═══════════════════════════════════════════════════════════════════════
 # DECISION MEMO  (streaming)
 # ═══════════════════════════════════════════════════════════════════════
+MEMO_PROMPT = """Write a research memo with these exact sections:
+1. Research Summary — what the evidence shows, the signal view, and how strong or weak the evidence is (this is not a trade)
+2. Key Evidence — SEC trend, market data, ML signal, news
+3. GNN / Peer Influence — graph neighbors and what they imply
+4. Risks — top 3 risks and what would change the view
+5. Open Questions — data gaps and what to check next
+
+Formatting rules:
+- Clean Markdown only.
+- Use concise bullets; keep bullets under 24 words.
+- Include one exact line near the top: Signal View: Positive, Signal View: Negative, or Signal View: Neutral.
+- Lead with the evidence summary in the first 2 lines.
+- This is research context, not investment advice: do not give trade calls, entry or exit levels, or position sizing.
+- Never fabricate numbers; state unavailable when source data is missing."""
+
+
 @app.post("/api/memo/{ticker}")
 async def generate_memo(ticker: str):
     api_key = get_api_key()
@@ -527,7 +543,7 @@ async def generate_memo(ticker: str):
         except Exception:
             pass
 
-    prompt = f"""Generate a comprehensive institutional investment decision memo for {ticker.upper()}.
+    prompt = f"""Generate a research memo for {ticker.upper()}.
 
 REAL MARKET DATA:
 {json.dumps(detail, indent=2)[:2000]}
@@ -541,14 +557,7 @@ RECENT NEWS:
 PORTFOLIO CONTEXT:
 {_fmt_portfolio(snap)}
 
-Write a professional investment memo with these exact sections:
-1. EXECUTIVE SUMMARY — recommendation (BUY/SELL/HOLD), confidence, price target, 90-day expected return
-2. BULL CASE (probability %) — key catalysts
-3. BEAR CASE (probability %) — key risks
-4. MODEL VALIDATION — XGBoost/GB ensemble consensus, SHAP key drivers, falsifiability condition
-5. TRADE PARAMETERS — entry range, price target, stop-loss, position sizing, horizon
-
-Use precise numbers. Be direct. Institutional style."""
+{MEMO_PROMPT}"""
 
     async def generate():
         try:

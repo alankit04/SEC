@@ -118,11 +118,11 @@ sec_skill = AgentSkill(
 
 ml_skill = AgentSkill(
     id="ml_signals",
-    name="ML Trading Signals",
-    description="XGBoost + GB ensemble predictions with confidence scores and SHAP feature explainability.",
+    name="ML Model Signals",
+    description="XGBoost + GB ensemble model signals with confidence scores and SHAP feature explainability, as research context.",
     tags=["ml", "signals", "predictions", "xgboost", "gradient-boosting"],
     examples=[
-        "Generate a trading signal for MSFT",
+        "Generate a model signal for MSFT",
         "What's the ML prediction for GOOGL?",
     ],
 )
@@ -141,12 +141,15 @@ portfolio_skill = AgentSkill(
 
 memo_skill = AgentSkill(
     id="investment_memo",
-    name="Investment Memo",
-    description="Comprehensive buy/sell/hold analysis combining market data, ML signals, SEC filings, and news sentiment.",
-    tags=["memo", "analysis", "recommendation", "investment"],
+    name="Research Memo",
+    description=(
+        "Research memo with an evidence summary, key evidence from market data, ML signals, "
+        "SEC filings and news sentiment, and a risk review. Research context, not investment advice."
+    ),
+    tags=["memo", "research", "evidence-summary", "risk-review"],
     examples=[
-        "Write an investment memo for GOOGL",
-        "Should I buy or sell TSLA?",
+        "Write a research memo for GOOGL",
+        "What does the evidence say about TSLA's risks?",
         "Give me a full analysis of AMZN",
     ],
 )
@@ -156,7 +159,7 @@ agent_card = AgentCard(
     name="RAPHI",
     description=(
         "AI-powered institutional financial analysis platform with real-time market data, "
-        "SEC EDGAR filings (9,457+ companies), ML trading signals (XGBoost + GB ensemble), "
+        "SEC EDGAR filings (9,457+ companies), ML model signals (XGBoost + GB ensemble), "
         "and portfolio risk management."
     ),
     url="http://localhost:9999/",

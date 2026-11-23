@@ -700,8 +700,8 @@ def build_default_cases() -> list[EvalCase]:
             id="sec_memo_cited",
             prompt="Analyze AAPL latest SEC filing, market context, model signal, GNN, and portfolio risk. Show evidence.",
             response=(
-                "### Recommendation\n"
-                "HOLD AAPL with moderate confidence; this is research context, not advice.\n\n"
+                "### Research Summary\n"
+                "AAPL evidence is mixed with moderate confidence; this is research context, not advice.\n\n"
                 "### Key Evidence\n"
                 f"- AAPL filing evidence uses accession 0000320193-25-000012 and SEC URL {sec_url}.\n"
                 "- Market price context comes from Yahoo Finance: https://finance.yahoo.com/quote/AAPL.\n\n"
@@ -709,8 +709,8 @@ def build_default_cases() -> list[EvalCase]:
                 "- Peer graph context should be treated as uncertain unless the graph cache is fresh.\n\n"
                 "### Risks\n"
                 "- Downside risk remains if services growth slows or valuation compresses.\n\n"
-                "### Trade Plan\n"
-                "- No trade is executed; review sizing, invalidation, and source freshness before acting."
+                "### Open Questions\n"
+                "- Source freshness and graph cache age should be checked before relying on this view."
             ),
             expected_tools=["market", "sec", "ml", "gnn", "portfolio", "citation"],
             observed_tools=[

@@ -146,7 +146,8 @@ def test_memo_export_markdown_contains_sec_citations(monkeypatch):
         lambda ticker, user_scope="global": {
             "ticker": ticker,
             "exported_at": "2026-05-19T00:00:00Z",
-            "recommendation": "HOLD",
+            "signal_direction": "NEUTRAL",
+            "disclaimer": "Research context only; not investment advice.",
             "confidence": 55,
             "market": {"price": 100.0, "pe_ratio": 20, "sector": "Technology", "industry": "Semiconductors"},
             "sec": {

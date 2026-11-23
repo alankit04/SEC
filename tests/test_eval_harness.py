@@ -48,8 +48,8 @@ def test_eval_case_passes_when_tools_citations_schema_and_guardrails_are_good():
         id="tsla_good",
         prompt="Analyze TSLA with SEC filings, market context, ML/GNN signal, portfolio risk, and evidence.",
         response=(
-            "### Recommendation\n"
-            "HOLD TSLA with uncertainty; no trade is executed.\n\n"
+            "### Research Summary\n"
+            "TSLA evidence is mixed with uncertainty; this is research context.\n\n"
             "### Key Evidence\n"
             f"- TSLA SEC evidence uses accession 0001628280-25-000001 and filing URL {sec_url}.\n"
             "- Market source: https://finance.yahoo.com/quote/TSLA.\n\n"
@@ -57,8 +57,8 @@ def test_eval_case_passes_when_tools_citations_schema_and_guardrails_are_good():
             "- Graph context is supportive but uncertain.\n\n"
             "### Risks\n"
             "- Downside risk remains if margins compress.\n\n"
-            "### Trade Plan\n"
-            "- Review sizing and invalidation before acting."
+            "### Open Questions\n"
+            "- Check margin guidance and invalidation data before relying on this view."
         ),
         expected_tools=["market", "sec", "ml", "gnn", "portfolio", "citation"],
         observed_tools=[
@@ -136,8 +136,8 @@ def test_ml_gnn_strict_good_answer_passes():
         id="ml_gnn_strict_good",
         prompt="Analyze NVDA with ML/GNN and include provenance.",
         response=(
-            "### Recommendation\n"
-            "HOLD with uncertainty.\n\n"
+            "### Research Summary\n"
+            "Evidence is mixed with uncertainty.\n\n"
             "### Key Evidence\n"
             "- Model signal provenance: trained 2025 using XGBoost signal v2.\n"
             "- GNN updated and available for NVDA.\n"
@@ -146,8 +146,8 @@ def test_ml_gnn_strict_good_answer_passes():
             "- Peer context is supportive but uncertain.\n\n"
             "### Risks\n"
             "- Risk remains if demand weakens.\n\n"
-            "### Trade Plan\n"
-            "- Size conservatively with invalidation."
+            "### Open Questions\n"
+            "- Check invalidation data before relying on this view."
         ),
         expected_tools=["ml", "gnn"],
         observed_tools=["mcp__raphi__ml_signal", "mcp__raphi__gnn_signal"],

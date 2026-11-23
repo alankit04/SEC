@@ -1578,7 +1578,7 @@ body {
       <!-- PAGE: MARKET SIGNALS -->
       <div id="page-signals" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Market Signals</h1><p class="small" style="color:var(--text-muted)">Loading signals…</p></div>
+          <div class="page-title"><h1 class="h3">Market Signals</h1><p class="small" style="color:var(--text-muted)">Loading signals…</p><div class="small research-note" style="color:var(--text-muted);margin-top:4px;">Model signals are research context, not investment advice.</div></div>
           <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="cycleSignalFilter()">Filter</button><button class="btn-primary btn-sm" onclick="createSignalFromCurrentTicker()">Create Signal</button></div>
         </div>
         <div class="tabs"><div class="tab active">All</div><div class="tab">Equities</div><div class="tab">Macro</div><div class="tab">Crypto</div><div class="tab">Fixed Income</div></div>
@@ -2364,13 +2364,23 @@ function sentColor(s) {
 }
 function sigColor(dir) {
   if (!dir) return 'var(--text-muted)';
-  return ['BUY','LONG','RISK-ON','HEDGE'].includes(dir) ? 'var(--accent-teal)' : ['SELL','SHORT'].includes(dir) ? 'var(--accent-red)' : 'var(--accent-warn)';
+  return dir === 'LONG' ? 'var(--accent-teal)' : dir === 'SHORT' ? 'var(--accent-red)' : 'var(--accent-warn)';
 }
 function el(id) { return document.getElementById(id); }
 function set(id, html) { const e = el(id); if (e) e.innerHTML = html; }
 function normalizeSignalDirection(dir) {
-  if (!dir) return 'HOLD';
-  return dir === 'BUY' ? 'LONG' : dir === 'SELL' ? 'SHORT' : dir;
+  // Model labels are compared in lower case; trade-call labels are shown as
+  // research directions (long / short / neutral), never as trade calls.
+  const d = String(dir || '').trim().toLowerCase();
+  if (d === 'long' || d === 'buy') return 'LONG';
+  if (d === 'short' || d === 'sell') return 'SHORT';
+  return 'NEUTRAL';
+}
+function signalCountsLabel(signals) {
+  const dirs = (signals || []).map(s => normalizeSignalDirection(s && s.direction));
+  const long = dirs.filter(d => d === 'LONG').length;
+  const short = dirs.filter(d => d === 'SHORT').length;
+  return `${long} long · ${short} short`;
 }
 function activeTabText(pageSelector) {
   return document.querySelector(`${pageSelector} .tabs .tab.active`)?.textContent.trim() || '';
@@ -2703,30 +2713,29 @@ function updateDashboardSignals(d) {
 
   // Nav badge
   const badge = document.querySelector('.nav-item[onclick*="signals"] .nav-badge');
-  if (badge) badge.textContent = signals.filter(s => s.direction !== 'HOLD').length;
+  if (badge) badge.textContent = signals.filter(s => normalizeSignalDirection(s.direction) !== 'NEUTRAL').length;
 
   // Active signals metric card
-  const buyCount = signals.filter(s => s.direction === 'BUY').length;
-  const sellCount = signals.filter(s => s.direction === 'SELL').length;
   const mcSig = document.getElementById('mc-signals');
   const mcSigSub = document.getElementById('mc-signals-sub');
   if (mcSig) mcSig.textContent = signals.length;
-  if (mcSigSub) mcSigSub.textContent = `${buyCount} BUY · ${sellCount} SELL`;
+  if (mcSigSub) mcSigSub.textContent = signalCountsLabel(signals);
 
   // Right panel: Recent Signals (top 3 by confidence)
   const rpSig = document.getElementById('rp-signals');
   if (rpSig) {
     const top3 = [...signals].sort((a,b) => (b.confidence||0)-(a.confidence||0)).slice(0,3);
     const dirStyle = {
-      BUY:  { bg:'rgba(60,225,181,0.05)', border:'rgba(60,225,181,0.1)', badge:'badge-teal' },
-      SELL: { bg:'rgba(255,90,122,0.05)', border:'rgba(255,90,122,0.1)', badge:'badge-red'  },
-      HOLD: { bg:'rgba(90,169,255,0.05)', border:'rgba(90,169,255,0.1)', badge:'badge-blue' },
+      LONG:    { bg:'rgba(60,225,181,0.05)', border:'rgba(60,225,181,0.1)', badge:'badge-teal' },
+      SHORT:   { bg:'rgba(255,90,122,0.05)', border:'rgba(255,90,122,0.1)', badge:'badge-red'  },
+      NEUTRAL: { bg:'rgba(90,169,255,0.05)', border:'rgba(90,169,255,0.1)', badge:'badge-blue' },
     };
     rpSig.innerHTML = top3.map(s => {
-      const st = dirStyle[s.direction] || dirStyle.HOLD;
+      const dir = normalizeSignalDirection(s.direction);
+      const st = dirStyle[dir];
       const conf = s.confidence != null ? s.confidence.toFixed(0) + '% conf.' : '';
       return `<div style="display:flex;align-items:center;gap:8px;padding:8px;background:${st.bg};border-radius:6px;border:1px solid ${st.border};">
-        <span class="badge ${st.badge}" style="font-size:10px;">${s.direction}</span>
+        <span class="badge ${st.badge}" style="font-size:10px;">${dir}</span>
         <span class="small" style="color:var(--text-secondary);flex:1">${s.ticker} · ${conf}</span>
       </div>`;
     }).join('');
@@ -2907,7 +2916,6 @@ async function renderStockTab(tab, detail, mlSignal, signal) {
     return;
   }
 
-  const target = detail.price && mlSignal.expected_return_pct != null ? detail.price * (1 + mlSignal.expected_return_pct / 100) : null;
   const confidence = mlSignal.confidence ?? 50;
   container.innerHTML = `<div class="grid-2">
     <div style="display:flex;flex-direction:column;gap:16px;">
@@ -2927,10 +2935,10 @@ async function renderStockTab(tab, detail, mlSignal, signal) {
       <div class="card"><div class="card-header"><span class="card-title">RAPHI Prediction</span><span class="badge badge-teal">${confidence.toFixed(0)}% Confidence</span></div>
         <div class="info-grid">
           <div class="info-tile"><div class="info-label">Direction</div><div class="info-value" style="color:${sigColor(normalizeSignalDirection(mlSignal.direction))}">${normalizeSignalDirection(mlSignal.direction)}</div></div>
-          <div class="info-tile"><div class="info-label">5-Day Target</div><div class="info-value">${target ? fmt$(target, 2) : '—'}</div></div>
           <div class="info-tile"><div class="info-label">Expected Return</div><div class="info-value">${mlSignal.expected_return_pct != null ? fmtPct(mlSignal.expected_return_pct) : '—'}</div></div>
           <div class="info-tile"><div class="info-label">Model Blend</div><div class="info-value">${mlSignal.model || 'XGB/LSTM/GNN'}</div></div>
         </div>
+        <div class="small research-note" style="color:var(--text-muted);margin-top:8px;">Model signals are research context, not investment advice.</div>
       </div>
       <div class="card"><div class="card-header"><span class="card-title">Company Context</span></div><div class="small" style="line-height:1.7;color:var(--text-secondary);">${detail.short_summary || 'No company summary returned by provider.'}</div></div>
     </div>
@@ -3010,9 +3018,9 @@ async function loadSignalsPage(signal) {
 
 function renderSignalCard(sig) {
   const dir = normalizeSignalDirection(sig.direction);
-  const isBear = ['SHORT','SELL'].includes(dir);
-  const isBull = ['LONG','BUY','RISK-ON'].includes(dir);
-  const badge = isBear ? 'badge-red' : isBull ? 'badge-teal' : dir === 'HEDGE' ? 'badge-warn' : 'badge-blue';
+  const isBear = dir === 'SHORT';
+  const isBull = dir === 'LONG';
+  const badge = isBear ? 'badge-red' : isBull ? 'badge-teal' : 'badge-blue';
   const conf = sig.confidence != null ? Number(sig.confidence) : 50;
   const price = sig.current_price ?? sig.price;
   return `<div class="signal-card ${isBear ? 'bearish' : isBull ? 'bullish' : ''}">
@@ -3250,7 +3258,7 @@ async function loadShapPage(signal) {
       container.innerHTML = `<div class="grid-2"><div class="card glow"><div class="card-header"><span class="card-title">${ticker} Feature Importance</span><span class="badge badge-blue">SHAP</span></div>
         ${entries.map(([feat, val]) => `<div class="shap-row"><span class="shap-label">${feat}</span><div class="shap-bar-track"><div class="shap-bar-fill ${val >= 0 ? 'shap-pos' : 'shap-neg'}" style="width:${Math.abs(val)/maxVal*100}%"></div></div><span class="shap-val" style="color:${val >= 0 ? 'var(--accent-teal)' : 'var(--accent-red)'}">${val >= 0 ? '+' : ''}${val.toFixed(3)}</span></div>`).join('')}
       </div><div class="card"><div class="card-header"><span class="card-title">Signal Explanation</span><span class="badge badge-teal">${(d.confidence || 0).toFixed(0)}%</span></div><div class="info-grid">
-        <div class="info-tile"><div class="info-label">Direction</div><div class="info-value" style="color:${sigColor(d.direction)}">${normalizeSignalDirection(d.direction)}</div></div>
+        <div class="info-tile"><div class="info-label">Direction</div><div class="info-value" style="color:${sigColor(normalizeSignalDirection(d.direction))}">${normalizeSignalDirection(d.direction)}</div></div>
         <div class="info-tile"><div class="info-label">XGB Accuracy</div><div class="info-value">${d.xgb_accuracy ? d.xgb_accuracy.toFixed(1) + '%' : '—'}</div></div>
         <div class="info-tile"><div class="info-label">LSTM Accuracy</div><div class="info-value">${d.lstm_accuracy ? d.lstm_accuracy.toFixed(1) + '%' : '—'}</div></div>
         <div class="info-tile"><div class="info-label">Expected Return</div><div class="info-value">${d.expected_return_pct != null ? fmtPct(d.expected_return_pct) : '—'}</div></div>
@@ -3630,14 +3638,13 @@ function renderMarkdownTable(lines, startIdx) {
 function extractMetricStrip(text) {
   const metrics = [];
   const patterns = [
-    ['Recommendation', /\b(BUY|SELL|HOLD|INCREASE|REDUCE|NEUTRAL|LONG|SHORT)\b/i],
+    ['Signal View', /Signal View:\s*(Positive|Negative|Neutral)\b/i],
     ['Confidence', /(\d{1,3}(?:\.\d+)?)\s*%\s*(?:confidence|conf\.)/i],
-    ['Target', /\$([0-9][0-9,.]*)\s*(?:target|price target|PT)?/i],
   ];
   for (const [label, rx] of patterns) {
     const m = text.match(rx);
     if (m) {
-      const value = label === 'Target' ? `$${m[1]}` : label === 'Confidence' ? `${m[1]}%` : m[1].toUpperCase();
+      const value = label === 'Confidence' ? `${m[1]}%` : m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
       metrics.push({ label, value });
     }
   }

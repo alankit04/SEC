@@ -25,7 +25,7 @@ def test_guardrails_repair_overconfidence_and_add_risk_context():
 
 
 def test_guardrails_do_not_rewrite_not_guaranteed():
-    text = "HOLD ASST. Investment outcomes are not guaranteed and downside risk remains."
+    text = "ASST evidence is mixed. Investment outcomes are not guaranteed and downside risk remains."
 
     repaired, report = validate_and_repair_response(
         text,
@@ -38,7 +38,7 @@ def test_guardrails_do_not_rewrite_not_guaranteed():
 
 
 def test_guardrails_enforce_memo_sections():
-    text = "### Recommendation\nHOLD NVDA with 55% confidence.\n\n### Risks\n- Multiple compression."
+    text = "### Research Summary\nNVDA evidence is mixed with 55% confidence.\n\n### Risks\n- Multiple compression."
 
     repaired, report = validate_and_repair_response(
         text,
@@ -51,7 +51,7 @@ def test_guardrails_enforce_memo_sections():
 
     assert "### Key Evidence" in repaired
     assert "### GNN / Peer Influence" in repaired
-    assert "### Trade Plan" in repaired
+    assert "### Open Questions" in repaired
     assert "added missing memo schema sections" in report.repairs
 
 

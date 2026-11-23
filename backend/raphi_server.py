@@ -248,7 +248,7 @@ _agent_card = AgentCard(
         ),
         AgentSkill(
             id="ml_signals",
-            name="ML And Graph Trading Signals",
+            name="ML And Graph Model Signals",
             description=(
                 "XGBoost + GB ensemble ensemble, SHAP explainability, and GraphSAGE "
                 "neighbor influence via @ml-signals subagent."
@@ -260,21 +260,23 @@ _agent_card = AgentCard(
             id="portfolio_risk",
             name="Portfolio Risk",
             description=(
-                "VaR (95/99%), Sharpe, alpha, P&L attribution, stop-loss "
-                "alerts via @portfolio-risk subagent."
+                "VaR (95/99%), Sharpe, alpha, P&L attribution, and alerts on "
+                "user-set stop levels via @portfolio-risk subagent."
             ),
             tags=["portfolio", "var", "sharpe", "risk", "alerts"],
             examples=["Show portfolio risk", "What are my alerts?"],
         ),
         AgentSkill(
             id="investment_memo",
-            name="Investment Memo",
+            name="Research Memo",
             description=(
-                "Full buy/sell/hold memo from @memo-synthesizer, which "
-                "orchestrates all four subagents in parallel."
+                "Research memo (evidence summary, key evidence, peer influence, "
+                "risk review, open questions) from @memo-synthesizer, which "
+                "orchestrates all four subagents in parallel. Research context, "
+                "not investment advice."
             ),
-            tags=["memo", "buy", "sell", "hold", "recommendation"],
-            examples=["Write memo for GOOGL", "Should I buy TSLA?"],
+            tags=["memo", "research", "evidence-summary", "risk-review"],
+            examples=["Write a research memo for GOOGL", "Summarize the evidence on TSLA"],
         ),
     ],
 )
@@ -3867,6 +3869,26 @@ Presentation rules for the RAPHI web console:
 
 
 # ── Investment memo (streaming) ───────────────────────────────────────
+MEMO_PROMPT = """Write an institutional research memo.
+
+Required sections:
+1. Research Summary — what the evidence shows, the signal view, and how strong or weak the evidence is (this is not a trade)
+2. Key Evidence — SEC trend, market data, ML signal, news
+3. GNN / Peer Influence — graph neighbors and what they imply
+4. Risks — top 3 risks and what would change the view
+5. Open Questions — data gaps and what to check next
+
+Formatting rules:
+- Clean Markdown only.
+- No ASCII diagrams, pipe-delimited chains, raw graph art, or wall-of-text paragraphs.
+- Use concise bullets; keep bullets under 24 words.
+- Use one compact Markdown table only if it improves readability.
+- Include one exact line near the top: Signal View: Positive, Signal View: Negative, or Signal View: Neutral.
+- Lead with the evidence summary in the first 2 lines.
+- This is research context, not investment advice: do not give trade calls, entry or exit levels, or position sizing.
+- Never fabricate numbers; state unavailable when source data is missing."""
+
+
 @api.post("/memo/{ticker}")
 @limiter.limit("5/minute")
 async def generate_memo(ticker: str, request: Request):
@@ -3902,23 +3924,7 @@ async def generate_memo(ticker: str, request: Request):
     permanent_memory = _memory_context(f"investment memo {ticker}", user_scope, limit=6)
     run_id = new_run_id()
     run_started = time.perf_counter()
-    stable_memo_prompt = """Write an institutional investment memo.
-
-Required sections:
-1. Recommendation — BUY/SELL/HOLD, confidence, price target, stop-loss, 90-day return
-2. Key Evidence — SEC trend, market data, ML signal, news
-3. GNN / Peer Influence — graph neighbors and what they imply
-4. Risks — top 3 risks and invalidation triggers
-5. Trade Plan — entry, target, stop-loss, sizing, horizon
-
-Formatting rules:
-- Clean Markdown only.
-- No ASCII diagrams, pipe-delimited chains, raw graph art, or wall-of-text paragraphs.
-- Use concise bullets; keep bullets under 24 words.
-- Use one compact Markdown table only if it improves readability.
-- Include one exact line near the top: Signal View: Positive, Signal View: Negative, or Signal View: Neutral.
-- Lead with the recommendation and confidence in the first 2 lines.
-- Never fabricate numbers; state unavailable when source data is missing."""
+    stable_memo_prompt = MEMO_PROMPT
     dynamic_memo_context = f"""Ticker: {ticker}
 Market data: {json.dumps(detail, indent=2)[:1500]}
 ML signal: {json.dumps(sig, indent=2)[:800]}
@@ -4114,6 +4120,37 @@ Permanent graph memory:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+MEMO_EXPORT_DISCLAIMER = "Research context only; not investment advice."
+
+
+def _research_signal_direction(direction) -> Optional[str]:
+    """Map a model direction to research vocabulary: LONG, SHORT or NEUTRAL.
+
+    Model direction labels of the trade-call form are never exported; None
+    means no direction is available (there is no default direction).
+    """
+    if direction is None:
+        return None
+    value = str(direction).strip().upper()
+    if not value:
+        return None
+    if value in {"LONG", "BUY"}:
+        return "LONG"
+    if value in {"SHORT", "SELL"}:
+        return "SHORT"
+    return "NEUTRAL"
+
+
+def _with_research_direction(payload) -> dict:
+    """Copy a signal payload with its direction mapped to research vocabulary."""
+    if not isinstance(payload, dict):
+        return payload
+    out = dict(payload)
+    if "direction" in out:
+        out["direction"] = _research_signal_direction(out.get("direction"))
+    return out
+
+
 def _build_memo_export(ticker: str, user_scope: str = "global") -> dict:
     detail = market.stock_detail(ticker)
     news = market.stock_news(ticker, limit=5)
@@ -4128,12 +4165,13 @@ def _build_memo_export(ticker: str, user_scope: str = "global") -> dict:
     except Exception as exc:
         gnn_signal = {"error": str(exc), "ticker": ticker}
 
-    recommendation = signal.get("direction") if signal.get("available") else gnn_signal.get("direction", "HOLD")
+    raw_direction = signal.get("direction") if signal.get("available") else gnn_signal.get("direction")
     confidence = signal.get("confidence") if signal.get("available") else gnn_signal.get("confidence")
     return {
         "ticker": ticker,
         "exported_at": pd.Timestamp.now("UTC").isoformat(),
-        "recommendation": recommendation or "HOLD",
+        "signal_direction": _research_signal_direction(raw_direction),
+        "disclaimer": MEMO_EXPORT_DISCLAIMER,
         "confidence": confidence,
         "market": {
             "price": detail.get("price"),
@@ -4149,8 +4187,8 @@ def _build_memo_export(ticker: str, user_scope: str = "global") -> dict:
             "financials": financials,
             "financial_citations": financial_citations,
         },
-        "ml_signal": signal,
-        "gnn": gnn_signal,
+        "ml_signal": _with_research_direction(signal),
+        "gnn": _with_research_direction(gnn_signal),
         "portfolio": snap,
         "news": news,
         "provenance": {
@@ -4189,7 +4227,8 @@ def _memo_export_markdown(payload: dict) -> str:
         f"# RAPHI Memo Export: {ticker}",
         "",
         f"Exported: {payload.get('exported_at')}",
-        f"Recommendation: {payload.get('recommendation')} ({payload.get('confidence', 'n/a')} confidence)",
+        f"Model signal direction: {payload.get('signal_direction') or 'unavailable'} ({payload.get('confidence', 'n/a')} confidence)",
+        f"_{payload.get('disclaimer') or MEMO_EXPORT_DISCLAIMER}_",
         "",
         "## Market",
         f"- Price: ${market_payload.get('price', 'n/a')}",
@@ -4203,7 +4242,7 @@ def _memo_export_markdown(payload: dict) -> str:
         *citation_lines,
         "",
         "## GNN / Peer Influence",
-        f"- Direction: {gnn_payload.get('direction', 'unavailable')}",
+        f"- Direction: {_research_signal_direction(gnn_payload.get('direction')) or 'unavailable'}",
         f"- Confidence: {gnn_payload.get('confidence', 'unavailable')}",
         f"- Graph: {gnn_payload.get('graph_nodes', 'n/a')} nodes / {gnn_payload.get('graph_edges', 'n/a')} edges",
         "",

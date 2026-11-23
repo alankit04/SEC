@@ -33,7 +33,7 @@ class FakeAgent:
     async def stream(self, message, task_id=None):
         self.calls.append((message, task_id))
         yield {"event": "step", "data": '{"id":"agentic","label":"fake agent"}'}
-        yield {"event": "token", "data": "### Recommendation\nHOLD NVDA with risk controls.\n\n### Risks\n- Downside remains possible."}
+        yield {"event": "token", "data": "### Research Summary\nNVDA evidence is mixed with risk controls.\n\n### Risks\n- Downside remains possible."}
 
 
 class EmptyAgent:
@@ -108,7 +108,7 @@ def test_chat_uses_agentic_stream_for_browser_chat(monkeypatch):
     assert "Plan: Identify the user goal" in body
     assert "event: step" in body
     assert "event: token" in body
-    assert "HOLD NVDA" in body
+    assert "NVDA evidence is mixed" in body
     assert "reflection" in body
     assert "run_summary" in body
     assert "run_id" in body
@@ -678,7 +678,7 @@ def test_chat_strict_evidence_fail_closed_blocks_release(monkeypatch):
 
     assert response.status_code == 200
     assert "Policy block: evidence requirements were not satisfied" in response.text
-    assert "HOLD NVDA" not in response.text
+    assert "NVDA evidence is mixed" not in response.text
     assert "event: token" in response.text
 
 
@@ -704,7 +704,7 @@ def test_chat_strict_governance_block_holds_high_risk_output(monkeypatch):
 
     assert response.status_code == 200
     assert "Policy block: high-risk investment guidance is held for human review" in response.text
-    assert "HOLD NVDA" not in response.text
+    assert "NVDA evidence is mixed" not in response.text
     assert "human_review" in response.text
 
 

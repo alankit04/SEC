@@ -80,7 +80,7 @@ def test_memo_intent_triggers_schema_repair():
     with patch("raphi.orchestrators.agent_loop.run_agentic_query", return_value=state):
         resp = _post("write an investment memo for NVDA")
     data = resp.json()
-    assert "Trade Plan" in data["final_answer"]
+    assert "Open Questions" in data["final_answer"]
     assert "Risks" in data["final_answer"]
     assert data["output_guardrail"]["missing_sections"]
 
