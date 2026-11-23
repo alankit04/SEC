@@ -558,6 +558,7 @@ body {
 .nav-badge { margin-left: auto; background: var(--accent-warn); color: var(--bg-primary); font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
 .nav-badge.blue { background: var(--accent-blue); }
 .nav-badge.teal { background: var(--accent-teal); }
+.nav-badge:empty { display: none; }
 
 .sidebar-footer {
   margin-top: auto; padding: var(--sp-5);
@@ -1180,12 +1181,6 @@ body {
           SEC project surface for<br><em>RAPHI intelligence</em>
         </h1>
         <p class="landing-sub">Built from your SEC repository: market data, SEC filings, ML and GNN signals, portfolio risk, memory, and guardrails in one local-first analysis workspace.</p>
-        <div class="landing-stats">
-          <div class="stat-item"><span class="stat-num">$2.4T</span><span class="stat-label">AUM Monitored</span></div>
-          <div class="stat-item"><span class="stat-num">99.97%</span><span class="stat-label">Uptime SLA</span></div>
-          <div class="stat-item"><span class="stat-num">4.2ms</span><span class="stat-label">Signal Latency</span></div>
-          <div class="stat-item"><span class="stat-num">847</span><span class="stat-label">Models Running</span></div>
-        </div>
       </div>
 
       <div class="landing-connect-card" id="landingConnectCard">
@@ -1322,7 +1317,7 @@ body {
       <div class="topbar-btn tooltip" data-tip="Settings" onclick="switchPage('settings')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 0-14.14 0M4.93 19.07a10 10 0 0 0 14.14 0"/><path d="M2 12h2M20 12h2M12 2v2M12 20v2"/></svg>
       </div>
-      <div class="avatar" id="userAvatar">AK</div>
+      <div class="avatar" id="userAvatar">—</div>
     </div>
   </div>
 
@@ -1348,7 +1343,7 @@ body {
         <div class="nav-item" onclick="switchPage('signals')">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
           Market Signals
-          <span class="nav-badge teal">12</span>
+          <span class="nav-badge teal"></span>
         </div>
         <div class="nav-item" onclick="switchPage('news')">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 0-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg></span>
@@ -1386,7 +1381,7 @@ body {
         <div class="nav-item" onclick="switchPage('alerts')">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
           Alerts Center
-          <span class="nav-badge">5</span>
+          <span class="nav-badge"></span>
         </div>
         <div class="nav-item" onclick="switchPage('models')">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span>
@@ -1402,7 +1397,7 @@ body {
         <div class="agent-status">
           <div class="agent-pulse"></div>
           <div class="agent-info">
-            <div class="agent-label" id="agentCallCount">0 Agent Calls</div>
+            <div class="agent-label" id="agentCallCount">0 questions this session</div>
             <div class="agent-sub">Claude Agent SDK · MCP</div>
           </div>
         </div>
@@ -1430,90 +1425,45 @@ body {
           <div class="metric-card">
             <div class="metric-label">Portfolio Alpha</div>
             <div class="metric-value" id="mc-alpha" style="color:var(--accent-teal)">—</div>
-            <div class="metric-change" id="mc-alpha-sub">Loading…</div>
-            <div class="metric-sparkline"><svg viewBox="0 0 100 32" preserveAspectRatio="none" style="width:100%;height:100%"><polyline points="0,28 15,22 30,25 45,15 60,18 75,8 90,11 100,5" fill="none" stroke="var(--accent-teal)" stroke-width="1.5" opacity="0.8"/><polyline points="0,28 15,22 30,25 45,15 60,18 75,8 90,11 100,5 100,32 0,32" fill="url(#tealGrad)" opacity="0.1"/><defs><linearGradient id="tealGrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#3CE1B5"/><stop offset="100%" stop-color="transparent"/></linearGradient></defs></svg></div>
+            <div class="metric-change" id="mc-alpha-sub">—</div>
           </div>
           <div class="metric-card">
             <div class="metric-label">SEC + ML Signals</div>
             <div class="metric-value" id="mc-signals">—</div>
-            <div class="metric-change" id="mc-signals-sub">Loading…</div>
-            <div class="metric-sparkline"><svg viewBox="0 0 100 32" preserveAspectRatio="none" style="width:100%;height:100%"><polyline points="0,20 15,18 30,22 45,12 60,16 75,10 90,14 100,8" fill="none" stroke="var(--accent-blue)" stroke-width="1.5" opacity="0.8"/></svg></div>
+            <div class="metric-change" id="mc-signals-sub">—</div>
           </div>
           <div class="metric-card">
             <div class="metric-label">Portfolio VaR (95%)</div>
             <div class="metric-value" id="mc-var" style="color:var(--accent-warn)">—</div>
-            <div class="metric-change" id="mc-var-sub">Loading…</div>
-            <div class="metric-sparkline"><svg viewBox="0 0 100 32" preserveAspectRatio="none" style="width:100%;height:100%"><polyline points="0,10 15,12 30,8 45,15 60,11 75,18 90,16 100,22" fill="none" stroke="var(--accent-warn)" stroke-width="1.5" opacity="0.8"/></svg></div>
+            <div class="metric-change" id="mc-var-sub">—</div>
           </div>
           <div class="metric-card">
             <div class="metric-label">Project Reliability</div>
             <div class="metric-value" id="mc-accuracy">—</div>
-            <div class="metric-change" id="mc-accuracy-sub">Loading…</div>
-            <div class="metric-sparkline"><svg viewBox="0 0 100 32" preserveAspectRatio="none" style="width:100%;height:100%"><polyline points="0,22 15,20 30,18 45,16 60,14 75,13 90,10 100,8" fill="none" stroke="var(--accent-purple)" stroke-width="1.5" opacity="0.8"/></svg></div>
+            <div class="metric-change" id="mc-accuracy-sub">—</div>
           </div>
         </div>
 
         <!-- MAIN CHART + SIGNALS -->
         <div class="grid-2" style="margin-bottom:20px;">
           <div class="card glow">
-            <div class="card-header">
-              <span class="card-title">NVDA Price + Forecast</span>
-              <div style="display:flex;gap:8px;">
-                <span class="badge badge-teal">BULLISH</span>
-                <span class="card-meta">1D · 15m</span>
-              </div>
-            </div>
-            <div class="price-chart-wrap" style="height:200px;">
-              <svg viewBox="0 0 600 200" preserveAspectRatio="none" style="width:100%;height:100%;">
-                <defs>
-                  <linearGradient id="priceGrad" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stop-color="#5AA9FF" stop-opacity="0.2"/>
-                    <stop offset="100%" stop-color="#5AA9FF" stop-opacity="0"/>
-                  </linearGradient>
-                  <linearGradient id="fcGrad" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stop-color="#3CE1B5" stop-opacity="0.1"/>
-                    <stop offset="100%" stop-color="#3CE1B5" stop-opacity="0"/>
-                  </linearGradient>
-                </defs>
-                <!-- Grid lines -->
-                <line x1="0" y1="50" x2="600" y2="50" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                <line x1="0" y1="100" x2="600" y2="100" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                <line x1="0" y1="150" x2="600" y2="150" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                <!-- Price line -->
-                <path d="M0,140 C30,135 60,120 100,115 S160,95 200,88 S260,70 300,62 S360,55 400,48" fill="none" stroke="#5AA9FF" stroke-width="2"/>
-                <path d="M0,140 C30,135 60,120 100,115 S160,95 200,88 S260,70 300,62 S360,55 400,48 L400,200 L0,200Z" fill="url(#priceGrad)"/>
-                <!-- Forecast (dashed) -->
-                <path d="M400,48 C430,42 460,35 500,28 S560,18 600,12" fill="none" stroke="#3CE1B5" stroke-width="1.5" stroke-dasharray="6,4"/>
-                <!-- Confidence band -->
-                <path d="M400,48 C430,38 460,28 500,18 S560,5 600,-2" fill="none" stroke="rgba(60,225,181,0.2)" stroke-width="1"/>
-                <path d="M400,48 C430,56 460,48 500,42 S560,38 600,32" fill="none" stroke="rgba(60,225,181,0.2)" stroke-width="1"/>
-                <path d="M400,48 C430,38 460,28 500,18 S560,5 600,-2 L600,32 C560,38 500,42 460,48 430,56 400,48Z" fill="rgba(60,225,181,0.04)"/>
-                <!-- Today marker -->
-                <line x1="400" y1="10" x2="400" y2="200" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="2,4"/>
-                <text x="403" y="20" fill="rgba(255,255,255,0.3)" font-size="10" font-family="DM Mono">NOW</text>
-              </svg>
-            </div>
-            <div class="chart-label-row">
-              <span class="chart-label-item">$887.40</span><span class="chart-label-item">9:30</span><span class="chart-label-item">12:00</span><span class="chart-label-item">15:30</span><span class="chart-label-item" style="color:var(--accent-teal)">+$26.50 forecast</span>
-            </div>
+            <div class="card-header"><span class="card-title">Price Chart</span></div>
+            <div class="price-chart-wrap" style="height:200px;"><div class="empty-state">Open Stock Analysis to see a live chart.</div></div>
           </div>
           <div class="card glow">
             <div class="card-header"><span class="card-title">Project Capability Snapshot</span><span class="badge badge-blue">SEC</span></div>
             <div style="display:flex;flex-direction:column;gap:10px;">
-              <div class="signal-card bullish">
-                <div class="signal-header"><span class="signal-ticker">SEC FILINGS</span><span class="badge badge-teal">ACTIVE</span></div>
-                <div class="signal-price" style="color:var(--accent-teal)">15 quarters indexed</div>
-                <div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:92%"></div></div><span class="small" style="color:var(--text-muted)">coverage healthy</span></div>
+              <div class="signal-card">
+                <div class="signal-header"><span class="signal-ticker">SEC FILINGS</span></div>
+                <div class="signal-price" id="dashSecQuarters">Loading…</div>
               </div>
               <div class="signal-card">
-                <div class="signal-header"><span class="signal-ticker">ML + GNN</span><span class="badge badge-blue">ONLINE</span></div>
-                <div class="signal-price">Hybrid signal engine available</div>
-                <div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:83%"></div></div><span class="small" style="color:var(--text-muted)">ensemble blend</span></div>
+                <div class="signal-header"><span class="signal-ticker">ML + GNN</span></div>
+                <div class="signal-price">Hybrid signal engine</div>
               </div>
-              <div class="signal-card bearish">
-                <div class="signal-header"><span class="signal-ticker">GUARDRAILS + MEMORY</span><span class="badge badge-red">ENFORCED</span></div>
-                <div class="signal-price" style="color:var(--accent-red)">Prompt safety and durable context</div>
-                <div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:78%;background:linear-gradient(90deg,var(--accent-red),#E03060)"></div></div><span class="small" style="color:var(--text-muted)">policy checks active</span></div>
+              <div class="signal-card">
+                <div class="signal-header"><span class="signal-ticker">GUARDRAILS + MEMORY</span></div>
+                <div class="signal-price">Prompt safety and durable context</div>
               </div>
             </div>
           </div>
@@ -1524,11 +1474,8 @@ body {
           <div class="card-header"><span class="card-title">Active Positions</span><div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="toggleDashboardPositionFilter()">Filter</button><button class="btn-outline btn-sm" onclick="exportPortfolioPositions()">Export</button></div></div>
           <table class="data-table">
             <thead><tr><th>Ticker</th><th>Direction</th><th>Entry</th><th>Current</th><th>PnL</th><th>RAPHI Signal</th><th>VaR</th><th>Action</th></tr></thead>
-            <tbody>
-              <tr data-position-row data-ticker="NVDA"><td><span class="mono">NVDA</span></td><td><span class="badge badge-teal">LONG</span></td><td class="mono">$845.00</td><td class="mono" style="color:var(--accent-teal)">$887.40</td><td style="color:var(--accent-teal)">+$42.40 (+5.01%)</td><td><span class="badge badge-teal">STRONG BUY</span></td><td class="mono">$124K</td><td><button class="btn-outline btn-sm" onclick="analyzeTicker('NVDA')">Analyze</button></td></tr>
-              <tr data-position-row data-ticker="AAPL"><td><span class="mono">AAPL</span></td><td><span class="badge badge-teal">LONG</span></td><td class="mono">$198.50</td><td class="mono">$202.80</td><td style="color:var(--accent-teal)">+$4.30 (+2.17%)</td><td><span class="badge badge-blue">BUY</span></td><td class="mono">$88K</td><td><button class="btn-outline btn-sm" onclick="analyzeTicker('AAPL')">Analyze</button></td></tr>
-              <tr data-position-row data-ticker="META"><td><span class="mono">META</span></td><td><span class="badge badge-red">SHORT</span></td><td class="mono">$590.00</td><td class="mono" style="color:var(--accent-red)">$582.10</td><td style="color:var(--accent-teal)">+$7.90 (+1.34%)</td><td><span class="badge badge-red">SELL</span></td><td class="mono">$96K</td><td><button class="btn-outline btn-sm" onclick="analyzeTicker('META')">Analyze</button></td></tr>
-              <tr data-position-row data-ticker="TSLA"><td><span class="mono">TSLA</span></td><td><span class="badge badge-warn" style="color:var(--accent-warn)">FLAT</span></td><td class="mono">$235.00</td><td class="mono">$228.40</td><td style="color:var(--accent-red)">-$6.60 (-2.81%)</td><td><span class="badge badge-warn">HOLD</span></td><td class="mono">$64K</td><td><button class="btn-outline btn-sm" onclick="analyzeTicker('TSLA')">Analyze</button></td></tr>
+            <tbody id="dashPositionsBody">
+              <tr><td colspan="8" class="small" style="color:var(--text-muted);text-align:center;padding:20px;">No positions yet. Use Add to Portfolio on Stock Analysis.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1542,71 +1489,19 @@ body {
             <p class="small" style="color:var(--text-muted);">Agentic console · A2A + MCP orchestration · SEC project runtime</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <span class="badge badge-teal">47 Agents Ready</span>
             <button id="newThreadBtn" type="button" class="btn-outline btn-sm" onclick="newChatThread()">New Thread</button>
           </div>
         </div>
         <div class="console-area">
           <div class="console-messages" id="consoleMessages">
-            <!-- System message -->
             <div style="text-align:center;padding:20px 0;">
               <div style="width:48px;height:48px;background:linear-gradient(135deg,var(--accent-blue),var(--accent-teal));border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-family:'DM Mono';font-size:18px;color:var(--bg-primary);margin-bottom:12px;">R</div>
               <div class="h4" style="margin-bottom:6px;">SEC Intelligence Console</div>
               <p class="small" style="color:var(--text-muted);">Ask about SEC filings, model outputs, portfolio risk, and agent decisions.</p>
-            </div>
-
-            <!-- Example exchange -->
-            <div class="msg-user">Should we increase exposure to NVDA given current macro conditions?</div>
-
-            <div class="msg-ai">
-              <div class="msg-ai-header">
-                <div class="ai-avatar">R</div>
-                <span style="font-size:13px;font-weight:600;">SEC Agent</span>
-                <span class="small" style="color:var(--text-muted);">· Multi-agent analysis · 3.2s</span>
-              </div>
-              <div class="response-card">
-                <div class="response-section" style="background:rgba(60,225,181,0.04);">
-                  <div style="display:flex;align-items:center;justify-content:space-between;">
-                    <div>
-                      <div class="label" style="margin-bottom:4px;">Recommendation</div>
-                      <div style="font-size:22px;font-weight:700;color:var(--accent-teal);">INCREASE POSITION</div>
-                      <div class="small" style="color:var(--text-muted);margin-top:2px;">+15% allocation suggested · Target $920</div>
-                    </div>
-                    <div class="conf-ring">
-                      <svg width="80" height="80" viewBox="0 0 80 80">
-                        <circle class="ring-bg" cx="40" cy="40" r="34"/>
-                        <circle class="ring-fill" cx="40" cy="40" r="34" stroke="#3CE1B5" stroke-dasharray="213.6" stroke-dashoffset="25.6"/>
-                      </svg>
-                      <div class="ring-text" style="color:var(--accent-teal);font-size:14px;">88%</div>
-                    </div>
-                  </div>
-                </div>
-                <div class="response-section">
-                  <div class="label" style="margin-bottom:12px;">Key Drivers</div>
-                  <div class="shap-row"><span class="shap-label">AI Chip Demand</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:92%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.92</span></div>
-                  <div class="shap-row"><span class="shap-label">Revenue Beat Q4</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:78%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.78</span></div>
-                  <div class="shap-row"><span class="shap-label">LSTM Momentum</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:65%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.65</span></div>
-                  <div class="shap-row"><span class="shap-label">Fed Rate Risk</span><div class="shap-bar-track"><div class="shap-bar-fill shap-neg" style="width:32%"></div></div><span class="shap-val" style="color:var(--accent-red)">-0.32</span></div>
-                  <div class="shap-row"><span class="shap-label">China Export Risk</span><div class="shap-bar-track"><div class="shap-bar-fill shap-neg" style="width:24%"></div></div><span class="shap-val" style="color:var(--accent-red)">-0.24</span></div>
-                </div>
-                <div class="response-section">
-                  <div class="label" style="margin-bottom:8px;">Evidence Sources (RAG)</div>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <span class="badge badge-blue">Market feed · 2h ago</span>
-                    <span class="badge badge-blue">SEC 10-K · Q4 2025</span>
-                    <span class="badge badge-blue">Price action · Real-time</span>
-                    <span class="badge badge-purple">Fed Minutes · Jan 2026</span>
-                    <span class="badge badge-purple">Local memo history · 12</span>
-                  </div>
-                </div>
-                <div class="response-section">
-                  <div class="label" style="margin-bottom:8px;">Risk Factors</div>
-                  <div style="display:flex;flex-direction:column;gap:6px;">
-                    <div style="display:flex;align-items:center;gap:8px;"><span style="color:var(--accent-warn);">⚠</span><span class="small" style="color:var(--text-secondary);">Export control escalation risk: 18% probability in next 30 days</span></div>
-                    <div style="display:flex;align-items:center;gap:8px;"><span style="color:var(--accent-warn);">⚠</span><span class="small" style="color:var(--text-secondary);">Position concentration: NVDA would represent 22% of portfolio</span></div>
-                    <div style="display:flex;align-items:center;gap:8px;"><span style="color:var(--accent-red);">●</span><span class="small" style="color:var(--text-secondary);">Valuation: P/E 52x vs sector avg 38x — caution on multiple compression</span></div>
-                  </div>
-                </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;">
+                <button type="button" class="btn-outline btn-sm" onclick="fillAskExample(this.textContent)">Is AAPL's supply-chain concentration a material risk?</button>
+                <button type="button" class="btn-outline btn-sm" onclick="fillAskExample(this.textContent)">Compare NVDA and AMD revenue trends</button>
+                <button type="button" class="btn-outline btn-sm" onclick="fillAskExample(this.textContent)">Does MSFT's 10-K describe customer concentration risk?</button>
               </div>
             </div>
           </div>
@@ -1617,17 +1512,6 @@ body {
             </button>
           </div>
         </div>
-        <!-- Agent Timeline -->
-        <div class="card" style="margin-top:16px;">
-          <div class="card-header"><span class="card-title">Agent Execution Timeline</span><span class="small" style="color:var(--text-muted)">Last query · 3.2s total</span></div>
-          <div class="timeline">
-            <div class="timeline-item"><div class="timeline-line"><div class="timeline-dot" style="background:var(--accent-teal)"></div><div class="timeline-connector"></div></div><div class="timeline-body"><div class="timeline-label">SEC Orchestrator — Request parsed and specialist plan created</div><div class="timeline-meta">0ms · A2A coordinator</div></div></div>
-            <div class="timeline-item"><div class="timeline-line"><div class="timeline-dot" style="background:var(--accent-blue)"></div><div class="timeline-connector"></div></div><div class="timeline-body"><div class="timeline-label">Market Data Agent — Price and factor context gathered</div><div class="timeline-meta">+124ms · backend/market_data.py</div></div></div>
-            <div class="timeline-item"><div class="timeline-line"><div class="timeline-dot" style="background:var(--accent-blue)"></div><div class="timeline-connector"></div></div><div class="timeline-body"><div class="timeline-label">SEC Research Agent — Filing evidence and XBRL trends extracted</div><div class="timeline-meta">+840ms · backend/sec_data.py</div></div></div>
-            <div class="timeline-item"><div class="timeline-line"><div class="timeline-dot" style="background:var(--accent-warn)"></div><div class="timeline-connector"></div></div><div class="timeline-body"><div class="timeline-label">Signal Engine — Ensemble + GraphSAGE inference completed</div><div class="timeline-meta">+1,540ms · backend/ml_model.py + backend/gnn_model.py</div></div></div>
-            <div class="timeline-item"><div class="timeline-line"><div class="timeline-dot" style="background:var(--accent-teal)"></div></div><div class="timeline-body" style="padding-bottom:0"><div class="timeline-label">Memo Synthesizer — Guardrailed response delivered</div><div class="timeline-meta">+3,200ms · backend/llm_guardrails.py</div></div></div>
-          </div>
-        </div>
       </div>
 
       <!-- PAGE: STOCK ANALYSIS -->
@@ -1635,11 +1519,11 @@ body {
         <div class="page-header">
           <div class="page-title">
             <div style="display:flex;align-items:center;gap:12px;">
-              <h1 class="h3">NVDA</h1>
-              <span class="badge badge-teal">BULLISH</span>
-              <span class="mono" style="font-size:22px;font-weight:700;color:var(--accent-teal)">$887.40 ▲3.2%</span>
+              <h1 class="h3">—</h1>
+              <span class="badge badge-blue">—</span>
+              <span class="mono" style="font-size:22px;font-weight:700;">—</span>
             </div>
-            <p class="small" style="color:var(--text-muted);">NVIDIA Corporation · NASDAQ · AI/Semiconductors · $2.17T Market Cap</p>
+            <p class="small" style="color:var(--text-muted);">Loading…</p>
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn-teal btn-sm" onclick="addCurrentStockToPortfolio()">Add to Portfolio</button>
@@ -1649,144 +1533,36 @@ body {
         <div class="tabs" style="margin-bottom:20px;">
           <div class="tab active">Overview</div><div class="tab">Technicals</div><div class="tab">Fundamentals</div><div class="tab">Options Flow</div><div class="tab">SEC Filings</div>
         </div>
-        <div class="grid-2">
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <div class="card glow">
-              <div class="card-header"><span class="card-title">Price Chart · 6M</span></div>
-              <div style="height:180px;" class="price-chart-wrap">
-                <svg viewBox="0 0 600 180" preserveAspectRatio="none" style="width:100%;height:100%;">
-                  <defs><linearGradient id="nvdaGrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#5AA9FF" stop-opacity="0.25"/><stop offset="100%" stop-color="#5AA9FF" stop-opacity="0"/></linearGradient></defs>
-                  <line x1="0" y1="45" x2="600" y2="45" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                  <line x1="0" y1="90" x2="600" y2="90" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                  <line x1="0" y1="135" x2="600" y2="135" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                  <path d="M0,160 C40,150 80,140 120,130 S200,115 240,105 S320,85 370,72 S450,55 500,45 S560,35 600,28" fill="none" stroke="#5AA9FF" stroke-width="2.5"/>
-                  <path d="M0,160 C40,150 80,140 120,130 S200,115 240,105 S320,85 370,72 S450,55 500,45 S560,35 600,28 L600,180 L0,180Z" fill="url(#nvdaGrad)"/>
-                  <path d="M440,10 C460,65 480,68 500,45" fill="none" stroke="rgba(255,180,84,0.4)" stroke-width="1.5" stroke-dasharray="4,3"/>
-                  <text x="442" y="8" fill="rgba(255,180,84,0.7)" font-size="9" font-family="DM Mono">Earnings</text>
-                </svg>
-              </div>
-            </div>
-            <div class="card">
-              <div class="card-header"><span class="card-title">Key Metrics</span></div>
-              <div class="grid-2" style="gap:12px;">
-                <div style="padding:12px;background:rgba(255,255,255,0.02);border-radius:8px;"><div class="label">Market Cap</div><div style="font-size:16px;font-weight:600;margin-top:4px;">$2.17T</div></div>
-                <div style="padding:12px;background:rgba(255,255,255,0.02);border-radius:8px;"><div class="label">P/E Ratio</div><div style="font-size:16px;font-weight:600;margin-top:4px;color:var(--accent-warn)">52.4x</div></div>
-                <div style="padding:12px;background:rgba(255,255,255,0.02);border-radius:8px;"><div class="label">Revenue Growth</div><div style="font-size:16px;font-weight:600;margin-top:4px;color:var(--accent-teal)">+122%</div></div>
-                <div style="padding:12px;background:rgba(255,255,255,0.02);border-radius:8px;"><div class="label">52W Range</div><div style="font-size:16px;font-weight:600;margin-top:4px;">$585–$974</div></div>
-              </div>
-            </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <div class="card">
-              <div class="card-header"><span class="card-title">RAPHI Prediction</span><span class="badge badge-teal">High Confidence</span></div>
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-                <div>
-                  <div class="label">5-Day Target</div>
-                  <div style="font-size:32px;font-weight:700;color:var(--accent-teal)">$920.00</div>
-                  <div class="small" style="color:var(--accent-teal)">+$32.60 (+3.67%) expected</div>
-                </div>
-                <div class="conf-ring">
-                  <svg width="80" height="80" viewBox="0 0 80 80"><circle class="ring-bg" cx="40" cy="40" r="34"/><circle class="ring-fill" cx="40" cy="40" r="34" stroke="#3CE1B5" stroke-dasharray="213.6" stroke-dashoffset="25.6"/></svg>
-                  <div class="ring-text" style="color:var(--accent-teal);font-size:14px;">88%</div>
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <div style="flex:1;text-align:center;padding:10px;background:rgba(60,225,181,0.06);border-radius:8px;border:1px solid rgba(60,225,181,0.1);">
-                  <div class="label">Bull Case</div><div style="font-size:16px;font-weight:600;color:var(--accent-teal)">$945</div>
-                </div>
-                <div style="flex:1;text-align:center;padding:10px;background:rgba(255,255,255,0.02);border-radius:8px;">
-                  <div class="label">Base</div><div style="font-size:16px;font-weight:600;">$920</div>
-                </div>
-                <div style="flex:1;text-align:center;padding:10px;background:rgba(255,90,122,0.06);border-radius:8px;border:1px solid rgba(255,90,122,0.1);">
-                  <div class="label">Bear Case</div><div style="font-size:16px;font-weight:600;color:var(--accent-red)">$860</div>
-                </div>
-              </div>
-            </div>
-            <div class="card">
-              <div class="card-header"><span class="card-title">Watchlist</span></div>
-              <div class="watchlist-item"><span class="watchlist-ticker">NVDA</span><span class="watchlist-name">NVIDIA Corp.</span><span class="watchlist-price">$887.40</span><span class="watchlist-chg chg-up">+3.2%</span></div>
-              <div class="watchlist-item"><span class="watchlist-ticker">AMD</span><span class="watchlist-name">Advanced Micro Devices</span><span class="watchlist-price">$182.50</span><span class="watchlist-chg chg-up">+1.8%</span></div>
-              <div class="watchlist-item"><span class="watchlist-ticker">INTC</span><span class="watchlist-name">Intel Corporation</span><span class="watchlist-price">$24.80</span><span class="watchlist-chg chg-down">-2.4%</span></div>
-              <div class="watchlist-item"><span class="watchlist-ticker">TSM</span><span class="watchlist-name">TSMC</span><span class="watchlist-price">$198.30</span><span class="watchlist-chg chg-up">+0.9%</span></div>
-              <div class="watchlist-item"><span class="watchlist-ticker">AVGO</span><span class="watchlist-name">Broadcom Inc.</span><span class="watchlist-price">$234.70</span><span class="watchlist-chg chg-down">-0.6%</span></div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- PAGE: PORTFOLIO RISK -->
       <div id="page-portfolio" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Portfolio Risk Monitor</h1><p class="small" style="color:var(--text-muted)">Real-time VaR · Correlation · Exposure analysis</p></div>
+          <div class="page-title"><h1 class="h3">Portfolio Risk Monitor</h1><p class="small" style="color:var(--text-muted)">VaR · Exposure analysis from saved holdings</p></div>
           <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="runPortfolioStressTest()">Stress Test</button><button class="btn-primary btn-sm" onclick="runPortfolioScenario()">Run Scenario</button></div>
         </div>
-        <div class="metric-grid" style="grid-template-columns:repeat(3,1fr);">
-          <div class="metric-card"><div class="metric-label">Portfolio VaR (95%, 1D)</div><div class="metric-value" style="color:var(--accent-warn)">$1.24M</div><div class="metric-change down">▲ +12% vs yesterday</div></div>
-          <div class="metric-card"><div class="metric-label">Max Drawdown (YTD)</div><div class="metric-value">-4.2%</div><div class="metric-change neutral">within mandate</div></div>
-          <div class="metric-card"><div class="metric-label">Sharpe Ratio</div><div class="metric-value" style="color:var(--accent-teal)">2.14</div><div class="metric-change up">▲ Top decile</div></div>
+        <div class="metric-grid">
+          <div class="metric-card"><div class="metric-label">Total Value</div><div class="metric-value">—</div></div>
+          <div class="metric-card"><div class="metric-label">Portfolio VaR (95%, 1D)</div><div class="metric-value">—</div></div>
+          <div class="metric-card"><div class="metric-label">Sharpe Ratio</div><div class="metric-value">—</div></div>
+          <div class="metric-card"><div class="metric-label">Total P&L</div><div class="metric-value">—</div></div>
         </div>
         <div class="grid-2" style="margin-bottom:20px;">
           <div class="card glow">
             <div class="card-header"><span class="card-title">Portfolio Allocation</span></div>
-            <div style="display:flex;align-items:center;gap:24px;">
-              <svg width="160" height="160" viewBox="0 0 160 160">
-                <circle cx="80" cy="80" r="60" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="24"/>
-                <!-- NVDA 32% -->
-                <circle cx="80" cy="80" r="60" fill="none" stroke="#5AA9FF" stroke-width="24" stroke-dasharray="120.6 256.9" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
-                <!-- AAPL 22% -->
-                <circle cx="80" cy="80" r="60" fill="none" stroke="#3CE1B5" stroke-width="24" stroke-dasharray="83 256.9" stroke-dashoffset="-120.6" transform="rotate(-90 80 80)"/>
-                <!-- META 18% -->
-                <circle cx="80" cy="80" r="60" fill="none" stroke="#A78BFA" stroke-width="24" stroke-dasharray="67.9 256.9" stroke-dashoffset="-203.6" transform="rotate(-90 80 80)"/>
-                <!-- Others 28% -->
-                <circle cx="80" cy="80" r="60" fill="none" stroke="#4D6080" stroke-width="24" stroke-dasharray="105.6 256.9" stroke-dashoffset="-271.5" transform="rotate(-90 80 80)"/>
-                <text x="80" y="75" text-anchor="middle" fill="#E8F0FF" font-size="14" font-weight="600" font-family="DM Sans">$42.8M</text>
-                <text x="80" y="93" text-anchor="middle" fill="#8FA6C9" font-size="11" font-family="DM Sans">Total AUM</text>
-              </svg>
-              <div class="donut-legend" style="flex:1">
-                <div class="legend-item"><div class="legend-dot" style="background:var(--accent-blue)"></div><span class="legend-label">NVDA</span><span class="legend-val">32%</span></div>
-                <div class="legend-item"><div class="legend-dot" style="background:var(--accent-teal)"></div><span class="legend-label">AAPL</span><span class="legend-val">22%</span></div>
-                <div class="legend-item"><div class="legend-dot" style="background:var(--accent-purple)"></div><span class="legend-label">META (Short)</span><span class="legend-val">18%</span></div>
-                <div class="legend-item"><div class="legend-dot" style="background:#4D6080"></div><span class="legend-label">Others (12 pos.)</span><span class="legend-val">28%</span></div>
-              </div>
-            </div>
+            <div id="portfolioAllocation"><div class="empty-state">No holdings to allocate.</div></div>
           </div>
           <div class="card glow">
-            <div class="card-header"><span class="card-title">Risk Heatmap</span><span class="small" style="color:var(--text-muted)">Sector × Factor</span></div>
-            <div class="heatmap" style="grid-template-columns:repeat(6,1fr);gap:3px;margin-bottom:8px;">
-              <div style="grid-column:span 6;display:grid;grid-template-columns:40px repeat(5,1fr);gap:3px;">
-                <div></div>
-                <div class="small" style="text-align:center;color:var(--text-muted);padding:4px;">Mkt Beta</div>
-                <div class="small" style="text-align:center;color:var(--text-muted);padding:4px;">Rates</div>
-                <div class="small" style="text-align:center;color:var(--text-muted);padding:4px;">FX</div>
-                <div class="small" style="text-align:center;color:var(--text-muted);padding:4px;">Liquidity</div>
-                <div class="small" style="text-align:center;color:var(--text-muted);padding:4px;">Credit</div>
-              </div>
-              <div style="grid-column:span 6;display:grid;grid-template-columns:40px repeat(5,1fr);gap:3px;">
-                <div class="small" style="color:var(--text-muted);display:flex;align-items:center;padding:4px;">Tech</div>
-                <div class="heatmap-cell" style="height:40px;background:#FF5A7A;opacity:0.9;">High</div>
-                <div class="heatmap-cell" style="height:40px;background:#FFB454;opacity:0.7;">Med</div>
-                <div class="heatmap-cell" style="height:40px;background:#3CE1B5;opacity:0.6;">Low</div>
-                <div class="heatmap-cell" style="height:40px;background:#FFB454;opacity:0.7;">Med</div>
-                <div class="heatmap-cell" style="height:40px;background:#3CE1B5;opacity:0.5;">Low</div>
-              </div>
-              <div style="grid-column:span 6;display:grid;grid-template-columns:40px repeat(5,1fr);gap:3px;">
-                <div class="small" style="color:var(--text-muted);display:flex;align-items:center;padding:4px;">Fin.</div>
-                <div class="heatmap-cell" style="height:40px;background:#FFB454;opacity:0.7;">Med</div>
-                <div class="heatmap-cell" style="height:40px;background:#FF5A7A;opacity:0.85;">High</div>
-                <div class="heatmap-cell" style="height:40px;background:#FFB454;opacity:0.6;">Med</div>
-                <div class="heatmap-cell" style="height:40px;background:#3CE1B5;opacity:0.5;">Low</div>
-                <div class="heatmap-cell" style="height:40px;background:#FF5A7A;opacity:0.75;">High</div>
-              </div>
-              <div style="grid-column:span 6;display:grid;grid-template-columns:40px repeat(5,1fr);gap:3px;">
-                <div class="small" style="color:var(--text-muted);display:flex;align-items:center;padding:4px;">Enrg</div>
-                <div class="heatmap-cell" style="height:40px;background:#3CE1B5;opacity:0.6;">Low</div>
-                <div class="heatmap-cell" style="height:40px;background:#3CE1B5;opacity:0.5;">Low</div>
-                <div class="heatmap-cell" style="height:40px;background:#FF5A7A;opacity:0.8;">High</div>
-                <div class="heatmap-cell" style="height:40px;background:#3CE1B5;opacity:0.6;">Low</div>
-                <div class="heatmap-cell" style="height:40px;background:#FFB454;opacity:0.65;">Med</div>
-              </div>
-            </div>
+            <div class="card-header"><span class="card-title">Risk Heatmap</span></div>
+            <div class="empty-state">No risk factor data available.</div>
           </div>
+        </div>
+        <div class="card" style="margin-bottom:20px;">
+          <div class="card-header"><span class="card-title">Holdings</span></div>
+          <table class="data-table">
+            <thead><tr><th>Ticker</th><th>Shares</th><th>Entry</th><th>Current</th><th>P&L</th><th>Stop Loss</th></tr></thead>
+            <tbody><tr><td colspan="6" class="small" style="color:var(--text-muted);text-align:center;padding:20px;">Loading…</td></tr></tbody>
+          </table>
         </div>
       </div>
 
@@ -1796,256 +1572,79 @@ body {
           <div class="page-title"><h1 class="h3">Explainability Engine</h1><p class="small" style="color:var(--text-muted)">SHAP-driven factor analysis · Model-agnostic interpretability · XGBoost + LSTM ensemble</p></div>
           <button class="btn-primary btn-sm" onclick="exportShapReport()">Export SHAP Report</button>
         </div>
-        <div class="tabs"><div class="tab active">NVDA Forecast</div><div class="tab">Portfolio Drivers</div><div class="tab">Model Comparison</div></div>
-        <div class="grid-2">
-          <div class="card glow">
-            <div class="card-header"><span class="card-title">Feature Importance (SHAP Values)</span><span class="badge badge-blue">XGBoost</span></div>
-            <p class="small" style="color:var(--text-muted);margin-bottom:20px;">Top factors driving the NVDA bullish prediction. Positive = bullish contribution.</p>
-            <div class="shap-row"><span class="shap-label">AI Chip Demand</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:94%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.94</span></div>
-            <div class="shap-row"><span class="shap-label">Revenue Beat</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:82%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.82</span></div>
-            <div class="shap-row"><span class="shap-label">Momentum 20D</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:74%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.74</span></div>
-            <div class="shap-row"><span class="shap-label">Analyst Upgrades</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:61%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.61</span></div>
-            <div class="shap-row"><span class="shap-label">Options Gamma</span><div class="shap-bar-track"><div class="shap-bar-fill shap-pos" style="width:48%"></div></div><span class="shap-val" style="color:var(--accent-teal)">+0.48</span></div>
-            <div class="shap-row"><span class="shap-label">RSI Overbought</span><div class="shap-bar-track"><div class="shap-bar-fill shap-neg" style="width:36%"></div></div><span class="shap-val" style="color:var(--accent-red)">-0.36</span></div>
-            <div class="shap-row"><span class="shap-label">Fed Rate Risk</span><div class="shap-bar-track"><div class="shap-bar-fill shap-neg" style="width:28%"></div></div><span class="shap-val" style="color:var(--accent-red)">-0.28</span></div>
-            <div class="shap-row"><span class="shap-label">China Export Risk</span><div class="shap-bar-track"><div class="shap-bar-fill shap-neg" style="width:22%"></div></div><span class="shap-val" style="color:var(--accent-red)">-0.22</span></div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <div class="card">
-              <div class="card-header"><span class="card-title">SHAP Stability Score</span></div>
-              <div style="display:flex;align-items:center;gap:20px;">
-                <div style="flex:1">
-                  <div class="small" style="color:var(--text-muted);margin-bottom:8px;">Consistency across 30-day rolling window. High stability = reliable model selection.</div>
-                  <div style="font-size:32px;font-weight:700;color:var(--accent-teal)">0.847</div>
-                  <div style="margin-top:8px;"><div class="label" style="margin-bottom:4px;">Stability index</div><div class="progress-bar"><div class="progress-fill" style="width:84.7%"></div></div></div>
-                </div>
-                <div style="text-align:center;">
-                  <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Active Model</div>
-                  <span class="badge badge-teal" style="font-size:13px;padding:6px 12px;">XGBoost</span>
-                  <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Stability threshold: 0.80</div>
-                </div>
-              </div>
-            </div>
-            <div class="card">
-              <div class="card-header"><span class="card-title">Causal Ladder Analysis</span><span class="badge badge-purple">RAPHI Core</span></div>
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <div style="padding:12px;background:rgba(60,225,181,0.05);border-radius:8px;border:1px solid rgba(60,225,181,0.1);">
-                  <div style="font-size:11px;color:var(--accent-teal);font-weight:600;margin-bottom:4px;">ASSOCIATION (Level 1)</div>
-                  <div class="small" style="color:var(--text-secondary)">AI chip revenue correlates +0.91 with forward P/E expansion</div>
-                </div>
-                <div style="padding:12px;background:rgba(90,169,255,0.05);border-radius:8px;border:1px solid rgba(90,169,255,0.1);">
-                  <div style="font-size:11px;color:var(--accent-blue);font-weight:600;margin-bottom:4px;">INTERVENTION (Level 2)</div>
-                  <div class="small" style="color:var(--text-secondary)">Data center capex announcements → NVDA revenue +22% within 2 quarters</div>
-                </div>
-                <div style="padding:12px;background:rgba(167,139,250,0.05);border-radius:8px;border:1px solid rgba(167,139,250,0.1);">
-                  <div style="font-size:11px;color:var(--accent-purple);font-weight:600;margin-bottom:4px;">COUNTERFACTUAL (Level 3)</div>
-                  <div class="small" style="color:var(--text-secondary)">Without AI demand surge, NVDA would trade ~$520 (base semi multiple)</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <div class="tabs"><div class="tab active">Forecast</div><div class="tab">Portfolio Drivers</div><div class="tab">Model Comparison</div></div>
       </div>
 
       <!-- PAGE: MARKET SIGNALS -->
       <div id="page-signals" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Market Signals</h1><p class="small" style="color:var(--text-muted)">12 active signals · Multi-factor quantitative analysis · Updated every 60s</p></div>
+          <div class="page-title"><h1 class="h3">Market Signals</h1><p class="small" style="color:var(--text-muted)">Loading signals…</p></div>
           <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="cycleSignalFilter()">Filter</button><button class="btn-primary btn-sm" onclick="createSignalFromCurrentTicker()">Create Signal</button></div>
         </div>
         <div class="tabs"><div class="tab active">All</div><div class="tab">Equities</div><div class="tab">Macro</div><div class="tab">Crypto</div><div class="tab">Fixed Income</div></div>
-        <div class="grid-3" style="margin-bottom:20px;">
-          <div class="signal-card bullish"><div class="signal-header"><span class="signal-ticker">NVDA</span><span class="badge badge-teal">LONG</span></div><div class="signal-price" style="color:var(--accent-teal)">$887.40</div><div class="small" style="color:var(--text-muted);margin-top:4px;">AI demand supercycle thesis intact</div><div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:88%"></div></div><span class="small" style="color:var(--text-muted)">88%</span></div></div>
-          <div class="signal-card bullish"><div class="signal-header"><span class="signal-ticker">AAPL</span><span class="badge badge-teal">LONG</span></div><div class="signal-price" style="color:var(--accent-teal)">$202.80</div><div class="small" style="color:var(--text-muted);margin-top:4px;">iPhone 18 cycle + services growth</div><div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:74%"></div></div><span class="small" style="color:var(--text-muted)">74%</span></div></div>
-          <div class="signal-card bearish"><div class="signal-header"><span class="signal-ticker">META</span><span class="badge badge-red">SHORT</span></div><div class="signal-price" style="color:var(--accent-red)">$582.10</div><div class="small" style="color:var(--text-muted);margin-top:4px;">Ad market softness + Metaverse drag</div><div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:64%;background:linear-gradient(90deg,var(--accent-red),#E03060)"></div></div><span class="small" style="color:var(--text-muted)">64%</span></div></div>
-          <div class="signal-card"><div class="signal-header"><span class="signal-ticker">SPY</span><span class="badge badge-blue">LONG</span></div><div class="signal-price">$520.40</div><div class="small" style="color:var(--text-muted);margin-top:4px;">Macro regime: Risk-on confirmed</div><div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:71%"></div></div><span class="small" style="color:var(--text-muted)">71%</span></div></div>
-          <div class="signal-card bearish"><div class="signal-header"><span class="signal-ticker">TLT</span><span class="badge badge-red">SHORT</span></div><div class="signal-price" style="color:var(--accent-red)">$92.40</div><div class="small" style="color:var(--text-muted);margin-top:4px;">Rates-higher-for-longer regime</div><div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:78%;background:linear-gradient(90deg,var(--accent-red),#E03060)"></div></div><span class="small" style="color:var(--text-muted)">78%</span></div></div>
-          <div class="signal-card bullish"><div class="signal-header"><span class="signal-ticker">GLD</span><span class="badge badge-warn">HEDGE</span></div><div class="signal-price" style="color:var(--accent-warn)">$228.60</div><div class="small" style="color:var(--text-muted);margin-top:4px;">Geopolitical tail risk hedge</div><div class="signal-meta"><div class="confidence-bar"><div class="confidence-fill" style="width:82%;background:linear-gradient(90deg,var(--accent-warn),#E09030)"></div></div><span class="small" style="color:var(--text-muted)">82%</span></div></div>
-        </div>
       </div>
 
       <!-- PAGE: NEWS & SENTIMENT -->
       <div id="page-news" class="page">
         <div class="page-header">
           <div class="page-title"><h1 class="h3">News & Filing Signals</h1><p class="small" style="color:var(--text-muted)">SEC project pipeline · market headlines + filing deltas + sentiment overlays</p></div>
-          <div style="display:flex;gap:8px;align-items:center;"><span class="badge badge-blue">847 articles today</span><button class="btn-outline btn-sm" onclick="filterNewsSources()">Filter Sources</button></div>
+          <div style="display:flex;gap:8px;align-items:center;"><button class="btn-outline btn-sm" onclick="filterNewsSources()">Filter Sources</button></div>
         </div>
-        <div class="grid-2" style="margin-bottom:20px;">
-          <div class="card"><div class="card-header"><span class="card-title">Sentiment Index</span></div>
-            <div style="display:flex;gap:16px;text-align:center;">
-              <div style="flex:1;padding:16px;background:rgba(60,225,181,0.06);border-radius:10px;border:1px solid rgba(60,225,181,0.12);">
-                <div style="font-size:28px;font-weight:700;color:var(--accent-teal)">67</div>
-                <div class="label" style="margin-top:4px;">Market Sentiment</div>
-                <div class="small" style="color:var(--accent-teal);margin-top:2px;">Bullish</div>
-              </div>
-              <div style="flex:1;padding:16px;background:rgba(255,180,84,0.06);border-radius:10px;border:1px solid rgba(255,180,84,0.12);">
-                <div style="font-size:28px;font-weight:700;color:var(--accent-warn)">42</div>
-                <div class="label" style="margin-top:4px;">Fear & Greed</div>
-                <div class="small" style="color:var(--accent-warn);margin-top:2px;">Neutral-Fear</div>
-              </div>
-              <div style="flex:1;padding:16px;background:rgba(90,169,255,0.06);border-radius:10px;border:1px solid rgba(90,169,255,0.12);">
-                <div style="font-size:28px;font-weight:700;color:var(--accent-blue)">74</div>
-                <div class="label" style="margin-top:4px;">NVDA Sentiment</div>
-                <div class="small" style="color:var(--accent-blue);margin-top:2px;">Very Bullish</div>
-              </div>
-            </div>
-          </div>
-          <div class="card"><div class="card-header"><span class="card-title">Trending Topics</span></div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <span class="badge badge-teal">AI Chips ↑284%</span><span class="badge badge-blue">NVDA Earnings</span><span class="badge badge-red">Rate Hike Risk</span><span class="badge badge-warn">Geopolitical Risk</span><span class="badge badge-teal">Data Center Capex</span><span class="badge badge-blue">Fed Minutes</span><span class="badge badge-purple">Crypto Rally</span><span class="badge badge-blue">Apple Services</span>
-            </div>
+        <div class="card" id="newsSentimentBlock" style="margin-bottom:20px;display:none;">
+          <div class="card-header"><span class="card-title">Market Sentiment</span></div>
+          <div style="display:flex;align-items:baseline;gap:12px;">
+            <span id="newsSentimentValue" style="font-size:28px;font-weight:700;">—</span>
+            <span class="small" id="newsSentimentLabel" style="color:var(--text-muted);"></span>
           </div>
         </div>
-        <div class="news-card"><div class="news-img" style="background:linear-gradient(135deg,#1a3a6b,#0e2040);display:flex;align-items:center;justify-content:center;font-size:24px;">📰</div><div class="news-body"><div class="news-title">SEC 10-Q update: AI infrastructure cohort shows continued YoY revenue acceleration across tracked issuers</div><div class="news-meta"><span class="sentiment-chip sentiment-pos">● Positive</span><span class="small" style="color:var(--text-muted)">Market feed · 2h ago</span><span class="badge badge-blue">NVDA</span></div></div></div>
-        <div class="news-card"><div class="news-img" style="background:linear-gradient(135deg,#2a1a3a,#1a0e30);display:flex;align-items:center;justify-content:center;font-size:24px;">🏛️</div><div class="news-body"><div class="news-title">Macro regime watcher: Treasury yield drift and policy commentary flagged for portfolio duration review</div><div class="news-meta"><span class="sentiment-chip sentiment-pos">● Neutral+</span><span class="small" style="color:var(--text-muted)">Macro stream · 4h ago</span><span class="badge badge-blue">SPY</span><span class="badge badge-blue">TLT</span></div></div></div>
-        <div class="news-card"><div class="news-img" style="background:linear-gradient(135deg,#3a1a1a,#201010);display:flex;align-items:center;justify-content:center;font-size:24px;">⚠️</div><div class="news-body"><div class="news-title">Risk monitor alert: export-policy sensitivity remains elevated for semiconductor exposure in current watchlist</div><div class="news-meta"><span class="sentiment-chip sentiment-neg">● Caution</span><span class="small" style="color:var(--text-muted)">Risk stream · 6h ago</span><span class="badge badge-red">NVDA</span><span class="badge badge-red">AMD</span></div></div></div>
+        <div class="news-feed" id="newsFeed"><div class="empty-state">Loading news…</div></div>
       </div>
 
       <!-- PAGE: DECISION MEMO -->
       <div id="page-memo" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">AI Decision Memo</h1><p class="small" style="color:var(--text-muted)">NVDA · Generated by RAPHI · March 6, 2026 · 09:42 EST</p></div>
+          <div class="page-title"><h1 class="h3">AI Decision Memo</h1><p class="small" style="color:var(--text-muted)">Generated on request from live data</p></div>
           <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="downloadMemo()">Download Memo</button><button class="btn-primary btn-sm" onclick="shareMemo()">Share Memo</button></div>
         </div>
-        <div class="grid-2">
-          <div>
-            <div class="memo-block">
-              <div class="memo-section-title">Executive Summary</div>
-              <div class="memo-text">RAPHI recommends increasing NVDA exposure by 15% to 32% of portfolio weighting. The AI infrastructure supercycle thesis remains intact with Q4 2025 revenue beating consensus by 12%. Confidence: 88%. Risk-adjusted expected return: +18.4% over 90 days.</div>
-            </div>
-            <div class="memo-block" style="border-left-color:var(--accent-teal);">
-              <div class="memo-section-title" style="color:var(--accent-teal);">Bull Case (Probability: 62%)</div>
-              <div class="memo-text">Continued hyperscaler capex acceleration drives data center GPU demand. Blackwell architecture ramp exceeds guidance. Price target: $945–$980 range. Key catalyst: Microsoft Azure expansion announcement expected Q1 2026.</div>
-            </div>
-            <div class="memo-block" style="border-left-color:var(--accent-warn);">
-              <div class="memo-section-title" style="color:var(--accent-warn);">Bear Case (Probability: 26%)</div>
-              <div class="memo-text">Export control escalation or China demand destruction. Valuation compression risk at 52x P/E if growth decelerates. Fed hawkishness could compress high-multiple tech names. Stop-loss: $840.</div>
-            </div>
-            <div class="memo-block" style="border-left-color:var(--accent-purple);">
-              <div class="memo-section-title" style="color:var(--accent-purple);">Model Validation</div>
-              <div class="memo-text">Aumann Agreement proof: XGBoost and LSTM models show consistent directional consensus (agreement: 91%). SHAP stability index: 0.847 — model selection criteria met. Falsifiability check: Signal invalidated if weekly close below 200D EMA ($834).</div>
-            </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <div class="card">
-              <div class="card-header"><span class="card-title">Decision Summary</span></div>
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <div style="display:flex;justify-content:space-between;padding:10px;background:rgba(60,225,181,0.05);border-radius:8px;">
-                  <span class="small" style="color:var(--text-muted);">Action</span><span style="font-weight:600;color:var(--accent-teal);">INCREASE LONG</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;padding:10px;background:rgba(255,255,255,0.02);border-radius:8px;">
-                  <span class="small" style="color:var(--text-muted);">Target Allocation</span><span style="font-weight:600;">32% (+15%)</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;padding:10px;background:rgba(255,255,255,0.02);border-radius:8px;">
-                  <span class="small" style="color:var(--text-muted);">Entry Range</span><span class="mono">$875–$892</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;padding:10px;background:rgba(255,255,255,0.02);border-radius:8px;">
-                  <span class="small" style="color:var(--text-muted);">Price Target</span><span class="mono" style="color:var(--accent-teal);">$920–$945</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;padding:10px;background:rgba(255,90,122,0.05);border-radius:8px;">
-                  <span class="small" style="color:var(--text-muted);">Stop Loss</span><span class="mono" style="color:var(--accent-red);">$840</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;padding:10px;background:rgba(255,255,255,0.02);border-radius:8px;">
-                  <span class="small" style="color:var(--text-muted);">Horizon</span><span>90 days</span>
-                </div>
-              </div>
-            </div>
-            <div class="card">
-              <div class="card-header"><span class="card-title">Evidence Sources</span><span class="small" style="color:var(--text-muted)">RAG Pipeline · 23 docs</span></div>
-              <div style="display:flex;flex-direction:column;gap:6px;">
-                <div style="display:flex;align-items:center;gap:8px;padding:8px;background:rgba(255,255,255,0.02);border-radius:6px;"><span class="badge badge-blue" style="flex-shrink:0">Bloomberg</span><span class="small" style="color:var(--text-secondary);">NVDA Q4 earnings analysis</span><span style="margin-left:auto;color:var(--accent-teal);font-size:11px;">+0.92</span></div>
-                <div style="display:flex;align-items:center;gap:8px;padding:8px;background:rgba(255,255,255,0.02);border-radius:6px;"><span class="badge badge-blue" style="flex-shrink:0">SEC 10-K</span><span class="small" style="color:var(--text-secondary);">FY2025 annual filing</span><span style="margin-left:auto;color:var(--accent-teal);font-size:11px;">+0.78</span></div>
-                <div style="display:flex;align-items:center;gap:8px;padding:8px;background:rgba(255,255,255,0.02);border-radius:6px;"><span class="badge badge-purple" style="flex-shrink:0">Options</span><span class="small" style="color:var(--text-secondary);">Unusual call volume $900 strike</span><span style="margin-left:auto;color:var(--accent-teal);font-size:11px;">+0.65</span></div>
-                <div style="display:flex;align-items:center;gap:8px;padding:8px;background:rgba(255,255,255,0.02);border-radius:6px;"><span class="badge badge-red" style="flex-shrink:0">WSJ</span><span class="small" style="color:var(--text-secondary);">Export control expansion risk</span><span style="margin-left:auto;color:var(--accent-red);font-size:11px;">-0.32</span></div>
-              </div>
-            </div>
-          </div>
+        <div class="card">
+          <div class="memo-content"><div class="empty-state">No memo generated yet. Use Generate Memo on Stock Analysis.</div></div>
         </div>
       </div>
 
       <!-- PAGE: ALERTS -->
       <div id="page-alerts" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Alerts Center</h1><p class="small" style="color:var(--text-muted)">5 active alerts · Real-time monitoring · Multi-channel delivery</p></div>
+          <div class="page-title"><h1 class="h3">Alerts Center</h1><p class="small" id="alertsSubtitle" style="color:var(--text-muted)">Loading alerts…</p></div>
           <button class="btn-primary btn-sm" onclick="createAlert()">+ Create Alert</button>
         </div>
-        <div class="tabs"><div class="tab active">Active (5)</div><div class="tab">Triggered</div><div class="tab">All Alerts</div></div>
+        <div class="tabs"><div class="tab active" id="alertsActiveTab">Active</div><div class="tab">Triggered</div><div class="tab">All Alerts</div></div>
         <div class="alerts-list">
-        <div class="alert-row" style="border-color:rgba(255,90,122,0.25);background:rgba(255,90,122,0.04);">
-          <div class="alert-icon" style="background:rgba(255,90,122,0.12);">🔴</div>
-          <div class="alert-body"><div class="alert-title">NVDA VaR Breach — 95% confidence threshold exceeded by $240K</div><div class="alert-sub">Portfolio · Risk Engine · Triggered 12 minutes ago</div></div>
-          <span class="badge badge-red">CRITICAL</span>
-          <span class="alert-time">09:30</span>
-        </div>
-        <div class="alert-row" style="border-color:rgba(255,180,84,0.25);background:rgba(255,180,84,0.04);">
-          <div class="alert-icon" style="background:rgba(255,180,84,0.12);">⚠️</div>
-          <div class="alert-body"><div class="alert-title">META short position approaching stop-loss at $575 — 1.2% away</div><div class="alert-sub">Position Monitor · META · Threshold: $575</div></div>
-          <span class="badge badge-warn">WARNING</span>
-          <span class="alert-time">09:28</span>
-        </div>
-        <div class="alert-row" style="animation-delay:0.1s">
-          <div class="alert-icon" style="background:rgba(60,225,181,0.12);">📈</div>
-          <div class="alert-body"><div class="alert-title">New high-confidence signal: AAPL LONG — 82% confidence, momentum breakout</div><div class="alert-sub">Signal Engine · AAPL · XGBoost + LSTM consensus</div></div>
-          <span class="badge badge-teal">SIGNAL</span>
-          <span class="alert-time">09:15</span>
-        </div>
-        <div class="alert-row" style="animation-delay:0.15s">
-          <div class="alert-icon" style="background:rgba(90,169,255,0.12);">📰</div>
-          <div class="alert-body"><div class="alert-title">Sentiment shift detected: TSLA — 47 negative articles in 2 hours, NLP score -0.68</div><div class="alert-sub">News Engine · TSLA · Sentiment threshold: -0.5</div></div>
-          <span class="badge badge-blue">NEWS</span>
-          <span class="alert-time">08:52</span>
-        </div>
-        <div class="alert-row" style="animation-delay:0.2s">
-          <div class="alert-icon" style="background:rgba(167,139,250,0.12);">🤖</div>
-          <div class="alert-body"><div class="alert-title">Model drift detected: LSTM Q2 accuracy dropped to 79.2% (threshold: 80%)</div><div class="alert-sub">Model Monitor · LSTM v3.2 · Auto-retraining queued</div></div>
-          <span class="badge badge-purple">MODEL</span>
-          <span class="alert-time">08:14</span>
-        </div>
+          <div class="small" style="color:var(--text-muted);padding:20px;text-align:center;">Loading alerts…</div>
         </div>
       </div>
 
       <!-- PAGE: MODEL MONITORING -->
       <div id="page-models" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Model Monitoring</h1><p class="small" style="color:var(--text-muted)">Live performance tracking · Drift detection · Auto-retraining pipeline</p></div>
+          <div class="page-title"><h1 class="h3">Model Monitoring</h1><p class="small" style="color:var(--text-muted)">Model accuracy from the local training cache</p></div>
           <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="retrainAllModels()">Retrain All</button><button class="btn-primary btn-sm" onclick="runModelBacktest()">Run Backtest</button></div>
         </div>
         <div class="metric-grid">
-          <div class="metric-card"><div class="metric-label">Ensemble Accuracy</div><div class="metric-value" style="color:var(--accent-teal)">87.3%</div><div class="metric-change up">▲ +2.1% 30D</div></div>
-          <div class="metric-card"><div class="metric-label">XGBoost Accuracy</div><div class="metric-value">89.1%</div><div class="metric-change up">▲ Top performer</div></div>
-          <div class="metric-card"><div class="metric-label">LSTM Accuracy</div><div class="metric-value" style="color:var(--accent-warn)">79.2%</div><div class="metric-change down">▼ Drift detected</div></div>
-          <div class="metric-card"><div class="metric-label">Avg. Inference</div><div class="metric-value">4.2ms</div><div class="metric-change neutral">Triton Server</div></div>
+          <div class="metric-card"><div class="metric-label">XGBoost Accuracy</div><div class="metric-value">—</div></div>
+          <div class="metric-card"><div class="metric-label">LSTM Accuracy</div><div class="metric-value">—</div></div>
+          <div class="metric-card"><div class="metric-label">Ensemble Accuracy</div><div class="metric-value">—</div></div>
         </div>
         <div class="grid-2">
           <div class="card glow">
             <div class="card-header"><span class="card-title">Model Accuracy Over Time</span></div>
-            <div style="height:160px;" class="price-chart-wrap">
-              <svg viewBox="0 0 600 160" preserveAspectRatio="none" style="width:100%;height:100%;">
-                <line x1="0" y1="40" x2="600" y2="40" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                <line x1="0" y1="80" x2="600" y2="80" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                <line x1="0" y1="120" x2="600" y2="120" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
-                <!-- 80% threshold line -->
-                <line x1="0" y1="88" x2="600" y2="88" stroke="rgba(255,180,84,0.2)" stroke-width="1" stroke-dasharray="6,3"/>
-                <!-- XGBoost -->
-                <path d="M0,55 C60,52 120,48 180,45 S300,42 360,40 S480,38 540,36 S580,35 600,34" fill="none" stroke="#3CE1B5" stroke-width="2"/>
-                <!-- LSTM -->
-                <path d="M0,70 C60,68 120,65 180,62 S300,58 360,72 S420,85 480,90 S540,92 600,95" fill="none" stroke="#FFB454" stroke-width="2"/>
-                <!-- Ensemble -->
-                <path d="M0,60 C60,58 120,54 180,50 S300,47 360,48 S480,45 540,43 S580,42 600,41" fill="none" stroke="#5AA9FF" stroke-width="2" stroke-dasharray="8,3"/>
-                <text x="540" y="30" fill="#3CE1B5" font-size="9" font-family="DM Mono">XGB</text>
-                <text x="540" y="100" fill="#FFB454" font-size="9" font-family="DM Mono">LSTM</text>
-              </svg>
-            </div>
+            <div style="height:160px;" class="price-chart-wrap"><div class="empty-state">No accuracy history recorded.</div></div>
           </div>
           <div class="card">
-            <div class="card-header"><span class="card-title">Model Registry</span></div>
+            <div class="card-header"><span class="card-title">Trained Models</span></div>
             <table class="data-table">
-              <thead><tr><th>Model</th><th>Version</th><th>Accuracy</th><th>Status</th></tr></thead>
+              <thead><tr><th>Ticker</th><th>XGBoost</th><th>LSTM</th><th>Ensemble</th><th>Train samples</th><th>Trained at</th></tr></thead>
               <tbody>
-                <tr><td>XGBoost Ensemble</td><td class="mono">v4.1</td><td style="color:var(--accent-teal)">89.1%</td><td><span class="badge badge-teal">Active</span></td></tr>
-                <tr><td>LSTM Seq2Seq</td><td class="mono">v3.2</td><td style="color:var(--accent-warn)">79.2%</td><td><span class="badge badge-warn">Drift</span></td></tr>
-                <tr><td>DeepSeek-R1 NLP</td><td class="mono">v2.0</td><td style="color:var(--accent-teal)">91.4%</td><td><span class="badge badge-teal">Active</span></td></tr>
-                <tr><td>RAG Retriever</td><td class="mono">v1.8</td><td>—</td><td><span class="badge badge-blue">Running</span></td></tr>
+                <tr><td colspan="6" class="small" style="color:var(--text-muted);text-align:center;padding:20px;">Loading…</td></tr>
               </tbody>
             </table>
           </div>
@@ -2055,60 +1654,20 @@ body {
       <!-- PAGE: RESEARCH WORKSPACE -->
       <div id="page-research" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Research Workspace</h1><p class="small" style="color:var(--text-muted)">Collaborative AI-augmented research · Version controlled · Team sharing</p></div>
+          <div class="page-title"><h1 class="h3">Research Workspace</h1><p class="small" style="color:var(--text-muted)">Local research notes and templates</p></div>
           <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" onclick="showResearchTemplates()">Templates</button><button class="btn-primary btn-sm" onclick="newResearchNote()">New Research</button></div>
         </div>
-        <div class="research-block">
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
-            <div style="width:36px;height:36px;background:rgba(90,169,255,0.1);border-radius:8px;display:flex;align-items:center;justify-content:center;">📋</div>
-            <div><div style="font-weight:600;">NVDA — AI Chip Dominance Thesis</div><div class="small" style="color:var(--text-muted)">Updated 2h ago · Alankrit K. · Shared with team</div></div>
-            <div style="margin-left:auto;display:flex;gap:8px;"><span class="badge badge-teal">In Progress</span></div>
-          </div>
-          <div class="research-query">"What are the key risks to NVIDIA's AI chip market dominance over the next 24 months, and how should they affect our position sizing?"</div>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="padding:12px 14px;background:rgba(255,255,255,0.02);border-radius:8px;border-left:2px solid var(--accent-blue);"><div class="small" style="color:var(--accent-blue);font-weight:600;margin-bottom:4px;">RAPHI ANALYSIS</div><div class="small" style="color:var(--text-secondary);line-height:1.6;">Three primary risk vectors identified: (1) AMD MI300X competitive response — currently at 15% market share vs NVDA's 80%, trajectory bears watching by Q3 2026. (2) Export control escalation probability: 18% (30-day), 34% (90-day). (3) Hyperscaler in-house chip development — Google TPU v5, Amazon Trainium 3.</div></div>
-            <div style="padding:12px 14px;background:rgba(255,255,255,0.02);border-radius:8px;border-left:2px solid var(--accent-teal);"><div class="small" style="color:var(--accent-teal);font-weight:600;margin-bottom:4px;">POSITION SIZING IMPLICATION</div><div class="small" style="color:var(--text-secondary);line-height:1.6;">Risk-adjusted optimal weight: 28–32% of tech sleeve. Recommend maintaining current 32% with stop-loss discipline at $840. Tail hedge via put spreads recommended at 3% of position cost given binary export control risk.</div></div>
-          </div>
-        </div>
+        <div class="empty-state" id="researchEmptyState">No saved research notes yet.</div>
       </div>
 
       <!-- PAGE: SETTINGS -->
       <div id="page-settings" class="page">
         <div class="page-header">
-          <div class="page-title"><h1 class="h3">Settings & Project Surfaces</h1><p class="small" style="color:var(--text-muted)">SEC project configuration · local data surfaces · runtime controls</p></div>
+          <div class="page-title"><h1 class="h3">Settings & Project Surfaces</h1><p class="small" style="color:var(--text-muted);">Read-only runtime status</p></div>
         </div>
-        <div class="grid-2">
-          <div>
-            <div class="settings-group">
-              <div class="settings-group-title">Data Sources</div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">Market Data Service</div><div class="setting-desc">Live quotes, charts, and sentiment inputs</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">SEC EDGAR Data Lake</div><div class="setting-desc">Quarterly filing ingestion and lookup</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">Portfolio JSON Store</div><div class="setting-desc">Position state and risk inputs</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">Graph Memory Layer</div><div class="setting-desc">Neo4j primary with local fallback</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-            </div>
-            <div class="settings-group">
-              <div class="settings-group-title">AI Models</div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">Anthropic Agent Runtime</div><div class="setting-desc">Agentic reasoning and tool orchestration</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">XGBoost + Ensemble</div><div class="setting-desc">Direction, confidence, and feature attribution</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">GraphSAGE GNN</div><div class="setting-desc">Graph context and neighborhood influence</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-            </div>
-          </div>
-          <div>
-            <div class="settings-group">
-              <div class="settings-group-title">Runtime Endpoints</div>
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <div><div class="small" style="color:var(--text-muted);margin-bottom:6px;">Unified Server</div><div class="api-key-row"><div class="api-key-status"></div><span class="api-key-val">backend/raphi_server.py · :9999</span></div></div>
-                <div><div class="small" style="color:var(--text-muted);margin-bottom:6px;">MCP Bridge</div><div class="api-key-row"><div class="api-key-status"></div><span class="api-key-val">backend/raphi_mcp_server.py · stdio</span></div></div>
-                <div><div class="small" style="color:var(--text-muted);margin-bottom:6px;">Graph Memory</div><div class="api-key-row"><div class="api-key-status"></div><span class="api-key-val">Neo4j + .raphi_memory fallback</span></div></div>
-              </div>
-            </div>
-            <div class="settings-group">
-              <div class="settings-group-title">Notifications</div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">Slack Integration</div><div class="setting-desc">Alert delivery to #trading-signals</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">Email Digest</div><div class="setting-desc">Daily morning intelligence brief</div></div><div class="toggle on" onclick="this.classList.toggle('on')"></div></div>
-              <div class="setting-row"><div class="setting-info"><div class="setting-name">SMS Critical Alerts</div><div class="setting-desc">VaR breaches and critical signals only</div></div><div class="toggle" onclick="this.classList.toggle('on')"></div></div>
-            </div>
-          </div>
+        <div class="settings-group" style="max-width:640px;">
+          <div class="settings-group-title">Runtime status</div>
+          <div id="settingsRuntimeStatus"><div class="small" style="color:var(--text-muted);">Loading…</div></div>
         </div>
       </div>
 
@@ -2218,21 +1777,12 @@ body {
         </div>
       </div>
 
-      <div>
-        <div class="rp-title">Portfolio Health</div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div><div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="small" style="color:var(--text-muted)">Diversification</span><span class="small">Good</span></div><div class="progress-bar"><div class="progress-fill" style="width:72%"></div></div></div>
-          <div><div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="small" style="color:var(--text-muted)">Risk Utilization</span><span class="small" style="color:var(--accent-warn)">84%</span></div><div class="progress-bar"><div class="progress-fill" style="width:84%;background:linear-gradient(90deg,var(--accent-warn),#E09030)"></div></div></div>
-          <div><div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="small" style="color:var(--text-muted)">Signal Coverage</span><span class="small" style="color:var(--accent-teal)">91%</span></div><div class="progress-bar"><div class="progress-fill" style="width:91%"></div></div></div>
-        </div>
-      </div>
     </div>
   </div>
 
   <!-- STATUS BAR -->
   <div class="statusbar">
-    <div class="status-item"><div class="status-dot" style="background:var(--accent-teal)"></div>SYSTEM OK</div>
-    <div class="status-item" id="agentCallStatus"><div class="status-dot" style="background:var(--accent-blue)"></div>0 Agent Calls</div>
+    <div class="status-item" id="agentCallStatus"><div class="status-dot" style="background:var(--accent-blue)"></div>0 questions this session</div>
     <div style="margin-left:auto" class="status-item" id="statusClock">NYSE CLOSED · --:--:-- ET</div>
   </div>
 </div>
@@ -2394,7 +1944,7 @@ async function apiFetch(path, opts = {}) {
 function bumpAgentCount() {
   let n = parseInt(sessionStorage.getItem('raphi_agent_calls') || '0') + 1;
   sessionStorage.setItem('raphi_agent_calls', n);
-  const label = `${n} Agent Call${n !== 1 ? 's' : ''}`;
+  const label = `${n} question${n !== 1 ? 's' : ''} this session`;
   const color = n >= 25 ? 'var(--accent-red)' : n >= 10 ? 'var(--accent-warn)' : '';
   const sidebar = document.getElementById('agentCallCount');
   if (sidebar) { sidebar.textContent = label; sidebar.style.color = color; }
@@ -2680,12 +2230,12 @@ function launchApp() {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('main-app').classList.add('active');
   // Set avatar
-  const initials = localStorage.getItem('raphi_initials') || 'AK';
+  const initials = localStorage.getItem('raphi_initials') || '—';
   const av = document.getElementById('userAvatar');
   if (av) av.textContent = initials;
   // Load dashboard
   const sig = getPageSignal();
-  Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadDashboardAlerts(sig), loadWatchlistPrices(sig), loadPortfolioPage(sig), loadDashboardModelAccuracy(sig)]);
+  Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadDashboardAlerts(sig), loadWatchlistPrices(sig), loadPortfolioPage(sig), loadDashboardModelAccuracy(sig), loadDashboardSecStats(sig)]);
   // Start NYSE-aware interval
   if (isNYSEOpen()) startLiveInterval();
   else startRearmLoop();
@@ -2711,7 +2261,7 @@ function switchPage(id) {
   // Load page data
   const sig = _pageController.signal;
   const loaders = {
-    dashboard: () => Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadDashboardAlerts(sig)]),
+    dashboard: () => Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadDashboardAlerts(sig), loadDashboardSecStats(sig)]),
     stock:    () => loadStockPage(sig),
     signals:  () => loadSignalsPage(sig),
     news:     () => loadNewsPage(sig),
@@ -3143,7 +2693,13 @@ async function loadTickerConvictionBadge(ticker, containerEl) {
 
 function updateDashboardSignals(d) {
   const signals = d.signals || [];
-  if (!signals.length) return;
+  if (!signals.length) {
+    const mcSigEmpty = document.getElementById('mc-signals');
+    const mcSigSubEmpty = document.getElementById('mc-signals-sub');
+    if (mcSigEmpty) mcSigEmpty.textContent = '—';
+    if (mcSigSubEmpty) mcSigSubEmpty.textContent = 'No signals yet';
+    return;
+  }
 
   // Nav badge
   const badge = document.querySelector('.nav-item[onclick*="signals"] .nav-badge');
@@ -3204,9 +2760,34 @@ async function loadDashboardModelAccuracy(signal) {
     const mc = document.getElementById('mc-accuracy');
     const mcSub = document.getElementById('mc-accuracy-sub');
     if (mc) mc.textContent = d.avg_ens_acc ? d.avg_ens_acc.toFixed(1) + '%' : '—';
-    if (mcSub && d.avg_xgb_acc && d.avg_lstm_acc)
-      mcSub.textContent = `XGB: ${d.avg_xgb_acc.toFixed(0)}% · LSTM: ${d.avg_lstm_acc.toFixed(0)}%`;
-  } catch(e) { if (e.name !== 'AbortError') console.warn('Model accuracy:', e.message); }
+    if (mcSub) {
+      if (!d.avg_ens_acc) mcSub.textContent = 'No model accuracy data yet';
+      else if (d.avg_xgb_acc && d.avg_lstm_acc)
+        mcSub.textContent = `Avg. ensemble accuracy · XGB: ${d.avg_xgb_acc.toFixed(0)}% · LSTM: ${d.avg_lstm_acc.toFixed(0)}%`;
+      else mcSub.textContent = 'Avg. ensemble accuracy';
+    }
+  } catch(e) {
+    if (e.name !== 'AbortError') {
+      console.warn('Model accuracy:', e.message);
+      const mcErr = document.getElementById('mc-accuracy-sub');
+      if (mcErr) mcErr.textContent = 'No model accuracy data yet';
+    }
+  }
+}
+
+async function loadDashboardSecStats(signal) {
+  const target = document.getElementById('dashSecQuarters');
+  try {
+    const r = await apiFetch('/api/sec/stats', { signal });
+    const d = await r.json();
+    const n = Number(d.total_quarters);
+    if (target) target.textContent = Number.isFinite(n) && n > 0 ? `${n} quarters indexed` : 'No quarters indexed';
+  } catch(e) {
+    if (e.name !== 'AbortError') {
+      console.warn('SEC stats:', e.message);
+      if (target) target.textContent = 'Unavailable';
+    }
+  }
 }
 
 // ── STOCK PAGE ────────────────────────────────────────────────────────
@@ -3443,34 +3024,68 @@ function renderSignalCard(sig) {
 }
 
 // ── NEWS PAGE ─────────────────────────────────────────────────────────
+function sentimentLabel(score) {
+  if (typeof score !== 'number' || Number.isNaN(score)) return '';
+  if (score >= 60) return 'Bullish';
+  if (score <= 40) return 'Bearish';
+  return 'Neutral';
+}
+
+let newsArticlesCache = [];
+
+function shouldShowSentiment(articles, score) {
+  return Array.isArray(articles) && articles.length > 0 && typeof score === 'number' && !Number.isNaN(score);
+}
+
+function renderNewsArticles(list) {
+  const container = document.querySelector('#page-news .news-feed, #page-news .article-list');
+  if (!container) return;
+  if (!list.length) {
+    container.innerHTML = '<div class="empty-state">No news articles available from the provider.</div>';
+    return;
+  }
+  container.innerHTML = list.slice(0, 12).map(a => {
+    const href = typeof a.url === 'string' && /^https?:\/\//i.test(a.url) ? a.url : '';
+    return `
+      <div class="news-card" style="margin-bottom:12px;padding:16px;background:var(--bg-card);border-radius:var(--r-md);border:1px solid var(--border);">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+          <span class="label" style="color:${sentColor(a.sentiment)}">${escapeHtml(a.primary_ticker || '')}</span>
+          <span class="small" style="color:${sentColor(a.sentiment)};font-weight:600;">${escapeHtml(a.sentiment || 'NEUTRAL')}</span>
+          <span style="flex:1"></span>
+          <span class="small" style="color:var(--text-muted);">${escapeHtml(a.source || a.publisher || '')}</span>
+        </div>
+        <div style="font-size:14px;font-weight:500;line-height:1.4;">${escapeHtml(a.title || '')}</div>
+        ${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent-blue);margin-top:6px;display:inline-block;">Read →</a>` : ''}
+      </div>`;
+  }).join('');
+}
+
 async function loadNewsPage(signal) {
   try {
     const r = await apiFetch('/api/news', { signal });
     const d = await r.json();
     const articles = d.articles || [];
-    const sentScore = d.market_sentiment || 50;
+    newsArticlesCache = articles;
+    const sentScore = typeof d.market_sentiment === 'number' ? d.market_sentiment : null;
 
-    // Update sentiment score display
-    const sentEl = document.querySelector('#page-news .sentiment-score, #page-news .market-sentiment');
-    if (sentEl) sentEl.textContent = sentScore + '/100';
+    const valueEl = document.getElementById('newsSentimentValue');
+    const labelEl = document.getElementById('newsSentimentLabel');
+    const blockEl = document.getElementById('newsSentimentBlock');
+    const showSent = shouldShowSentiment(articles, sentScore);
+    if (blockEl) blockEl.style.display = showSent ? '' : 'none';
+    if (valueEl) valueEl.textContent = showSent ? `${sentScore}/100` : '';
+    if (labelEl) labelEl.textContent = showSent ? sentimentLabel(sentScore) : '';
 
-    const container = document.querySelector('#page-news .news-feed, #page-news .article-list');
-    if (!container || !articles.length) return;
-
-    // Rebuild news list
-    container.innerHTML = articles.slice(0, 12).map(a => `
-      <div class="news-card" style="margin-bottom:12px;padding:16px;background:var(--bg-card);border-radius:var(--r-md);border:1px solid var(--border);">
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
-          <span class="label" style="color:${sentColor(a.sentiment)}">${a.primary_ticker || ''}</span>
-          <span class="small" style="color:${sentColor(a.sentiment)};font-weight:600;">${a.sentiment || 'NEUTRAL'}</span>
-          <span style="flex:1"></span>
-          <span class="small" style="color:var(--text-muted);">${a.source || a.publisher || ''}</span>
-        </div>
-        <div style="font-size:14px;font-weight:500;line-height:1.4;">${a.title || ''}</div>
-        ${a.url ? `<a href="${a.url}" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent-blue);margin-top:6px;display:inline-block;">Read →</a>` : ''}
-      </div>
-    `).join('');
-  } catch(e) { if (e.name !== 'AbortError') console.warn('News:', e.message); }
+    renderNewsArticles(articles);
+  } catch(e) {
+    if (e.name !== 'AbortError') {
+      console.warn('News:', e.message);
+      const container = document.querySelector('#page-news .news-feed, #page-news .article-list');
+      if (container) container.innerHTML = '<div class="empty-state">News could not be loaded.</div>';
+      const blockErr = document.getElementById('newsSentimentBlock');
+      if (blockErr) blockErr.style.display = 'none';
+    }
+  }
 }
 
 // ── PORTFOLIO PAGE ────────────────────────────────────────────────────
@@ -3520,6 +3135,35 @@ async function loadPortfolioPage(signal) {
       `).join('');
     } else if (tbody) {
       tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">No valid holdings are saved. Add ${currentStockTicker} from Stock Analysis to calculate VaR, Sharpe, P&L, and allocation.</div></td></tr>`;
+    }
+
+    // Dashboard positions table
+    const dashBody = document.getElementById('dashPositionsBody');
+    if (dashBody) {
+      if (positions.length) {
+        dashBody.innerHTML = positions.map(p => `
+          <tr data-position-row data-ticker="${escapeHtml(p.ticker)}">
+            <td><span class="mono">${escapeHtml(p.ticker)}</span></td>
+            <td>${escapeHtml(p.direction || 'LONG')}</td>
+            <td class="mono">${p.entry_price != null ? fmt$(p.entry_price, 2) : '—'}</td>
+            <td class="mono">${p.current_price != null ? fmt$(p.current_price, 2) : '—'}</td>
+            <td style="color:${colorDir(p.pnl_pct)}">${p.pnl_pct != null ? fmtPct(p.pnl_pct) : '—'}</td>
+            <td>—</td>
+            <td class="mono">—</td>
+            <td><button class="btn-outline btn-sm" onclick="analyzeTicker('${escapeHtml(p.ticker)}')">Analyze</button></td>
+          </tr>`).join('');
+      } else {
+        dashBody.innerHTML = '<tr><td colspan="8" class="small" style="color:var(--text-muted);text-align:center;padding:20px;">No positions yet. Use Add to Portfolio on Stock Analysis.</td></tr>';
+      }
+    }
+
+    // Allocation (weights straight from the API)
+    const alloc = document.getElementById('portfolioAllocation');
+    if (alloc) {
+      const weighted = positions.filter(p => p.weight != null);
+      alloc.innerHTML = weighted.length
+        ? `<div class="donut-legend">${weighted.map(p => `<div class="legend-item"><span class="legend-label">${escapeHtml(p.ticker)}</span><span class="legend-val">${Number(p.weight).toFixed(1)}%</span></div>`).join('')}</div>`
+        : '<div class="empty-state">No holdings to allocate.</div>';
     }
   } catch(e) { if (e.name !== 'AbortError') console.warn('Portfolio:', e.message); }
 }
@@ -3703,9 +3347,9 @@ async function loadResearchPage(signal) {
     if (statsEl) {
       statsEl.innerHTML = `
         <div class="small" style="color:var(--text-secondary);">
-          ${stats.total_companies?.toLocaleString() || '9,457+'} companies · 
-          ${stats.total_filings?.toLocaleString() || '—'} filings · 
-          ${stats.quarters_covered || 15} quarters
+          ${stats.total_companies?.toLocaleString() || '—'} companies ·
+          ${stats.total_filings?.toLocaleString() || '—'} filings ·
+          ${stats.total_quarters ?? '—'} quarters
         </div>`;
     }
   } catch(e) { if (e.name !== 'AbortError') console.warn('SEC stats:', e.message); }
@@ -3786,6 +3430,11 @@ async function loadAlertsPage(signal) {
     const container = document.querySelector('#page-alerts .alerts-list, #page-alerts .alert-feed');
     if (!container) return;
 
+    const subtitleEl = document.getElementById('alertsSubtitle');
+    if (subtitleEl) subtitleEl.textContent = `${alerts.length} active alert${alerts.length !== 1 ? 's' : ''}`;
+    const activeTab = document.getElementById('alertsActiveTab');
+    if (activeTab) activeTab.textContent = `Active (${alerts.length})`;
+
     if (!alerts.length) {
       container.innerHTML = '<div class="small" style="color:var(--text-muted);padding:20px;text-align:center;">No active alerts</div>';
       return;
@@ -3804,7 +3453,15 @@ async function loadAlertsPage(signal) {
     // Update badge
     const badge = document.querySelector('.nav-item[onclick*="alerts"] .nav-badge');
     if (badge) badge.textContent = alerts.length;
-  } catch(e) { if (e.name !== 'AbortError') console.warn('Alerts page:', e.message); }
+  } catch(e) {
+    if (e.name !== 'AbortError') {
+      console.warn('Alerts page:', e.message);
+      const c = document.querySelector('#page-alerts .alerts-list');
+      if (c) c.innerHTML = '<div class="small" style="color:var(--text-muted);padding:20px;text-align:center;">Alerts could not be loaded.</div>';
+      const st = document.getElementById('alertsSubtitle');
+      if (st) st.textContent = 'Alerts unavailable';
+    }
+  }
 }
 
 // ── MODELS PAGE ───────────────────────────────────────────────────────
@@ -3846,26 +3503,26 @@ async function loadModelsPage(signal) {
 
 // ── SETTINGS PAGE ─────────────────────────────────────────────────────
 async function loadSettingsPage(signal) {
+  const target = document.getElementById('settingsRuntimeStatus');
   try {
     const r = await apiFetch('/api/settings', { signal });
     const d = await r.json();
-    const watchlist = d.watchlist || [];
-
-    const wlInput = document.querySelector('#page-settings .watchlist-input, #watchlistInput');
-    if (wlInput) wlInput.value = watchlist.join(', ');
-
-    const keyStatus = document.querySelector('#page-settings .api-key-status, #anthroKeyStatus');
-    if (keyStatus) {
-      keyStatus.textContent = d.anthropic_api_key_set ? '✓ AI service connected' : '✗ AI service disconnected';
-      keyStatus.style.color = d.anthropic_api_key_set ? 'var(--accent-teal)' : 'var(--accent-red)';
+    const watchlist = Array.isArray(d.watchlist) ? d.watchlist : [];
+    const rows = [
+      ['Anthropic API key', d.anthropic_api_key_set ? 'set' : 'not set'],
+      ['Watchlist', `${watchlist.length} ticker${watchlist.length !== 1 ? 's' : ''}`],
+    ];
+    if (target) {
+      target.innerHTML = rows.map(([name, val]) =>
+        `<div class="setting-row"><div class="setting-info"><div class="setting-name">${escapeHtml(name)}</div></div><span class="mono">${escapeHtml(val)}</span></div>`
+      ).join('');
     }
-
-    const raphi_key = document.querySelector('#page-settings .raphi-key-display, #raphiKeyDisplay');
-    if (raphi_key) {
-      const token = getSessionToken();
-      raphi_key.textContent = token ? `session:${token.slice(0, 10)}...` : 'No session token';
+  } catch(e) {
+    if (e.name !== 'AbortError') {
+      console.warn('Settings:', e.message);
+      if (target) target.innerHTML = '<div class="small" style="color:var(--text-muted);">Runtime status unavailable.</div>';
     }
-  } catch(e) { if (e.name !== 'AbortError') console.warn('Settings:', e.message); }
+  }
 }
 
 async function saveWatchlist() {
@@ -4413,6 +4070,13 @@ async function exportPortfolioPositions() {
   }
 }
 
+function fillAskExample(text) {
+  const input = document.querySelector('.console-input');
+  if (!input) return;
+  input.value = String(text || '').trim();
+  input.focus();
+}
+
 function newChatThread() {
   activeChatRequestToken += 1;
   if (activeChatAbortController) {
@@ -4527,12 +4191,19 @@ function createSignalFromCurrentTicker() {
   showToast(`Generating signal workspace for ${currentStockTicker}`);
 }
 
+function applyNewsFilter(label) {
+  const want = String(label).toLowerCase();
+  const list = want === 'all' ? newsArticlesCache : newsArticlesCache.filter(a => String(a.sentiment || '').toLowerCase() === want);
+  renderNewsArticles(list);
+  showToast(`Showing ${list.length} of ${newsArticlesCache.length} articles`);
+}
+
 function filterNewsSources() {
   switchPage('news');
   const panel = actionPanel('#page-news', 'news-filter-panel');
-  panel.innerHTML = `<div class="card-header"><span class="card-title">News Source Filter</span><span class="badge badge-blue">Local</span></div>
+  panel.innerHTML = `<div class="card-header"><span class="card-title">News Filter</span><span class="badge badge-blue">Sentiment</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      ${['All','Positive','Negative','SEC','Market'].map(label => `<button class="btn-outline btn-sm" onclick="showToast('News filter applied: ${label}')">${label}</button>`).join('')}
+      ${['All','Positive','Negative','Neutral'].map(label => `<button class="btn-outline btn-sm" onclick="applyNewsFilter('${label}')">${label}</button>`).join('')}
     </div>`;
 }
 
