@@ -338,7 +338,7 @@ _a2a_app.add_routes_to_app(app)   # POST / + GET /.well-known/* now on FastAPI
 @app.get("/", include_in_schema=False)
 def dashboard():
     """Serve the RAPHI A2A dashboard (GET / → HTML; POST / → A2A handled above)."""
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

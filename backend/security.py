@@ -212,33 +212,37 @@ class TokenAuth:
 
         bearer = request.headers.get("Authorization", "")
         bearer_token = bearer.removeprefix("Bearer ").strip() if bearer.startswith("Bearer ") else ""
+        # Only credential decoding is guarded; the downstream app call stays outside
+        # the try so route exceptions propagate (500) instead of becoming a 401.
         if bearer_token and self._session_secret:
+            session_auth = None
             try:
                 claims = decode_browser_session_token(bearer_token, self._session_secret)
-                scope["raphi_auth"] = {
+                session_auth = {
                     "auth_type": "session",
                     "sub": str(claims.get("sub") or "").strip(),
                     "tenant": str(claims.get("tenant") or "local").strip().lower(),
                     "role": str(claims.get("role") or "analyst").strip().lower(),
                     "claims": claims,
                 }
+            except Exception:
+                session_auth = None
+            if session_auth is not None:
+                scope["raphi_auth"] = session_auth
                 await self.app(scope, receive, send)
                 return
-            except Exception:
-                pass
 
         if bearer_token and "." in bearer_token and bearer_token.count(".") == 2:
+            jwt_auth = None
             try:
                 claims = self._decode_jwt(bearer_token)
-                scope["raphi_auth"] = {
+                jwt_auth = {
                     "auth_type": "jwt",
                     "sub": str(claims.get("sub") or "").strip(),
                     "tenant": str(claims.get("tenant") or claims.get("tid") or "local").strip().lower(),
                     "role": str(claims.get("role") or claims.get("raphi_role") or "analyst").strip().lower(),
                     "claims": claims,
                 }
-                await self.app(scope, receive, send)
-                return
             except Exception as exc:
                 if self._require_jwt:
                     response = Response(
@@ -248,6 +252,10 @@ class TokenAuth:
                     )
                     await response(scope, receive, send)
                     return
+            if jwt_auth is not None:
+                scope["raphi_auth"] = jwt_auth
+                await self.app(scope, receive, send)
+                return
 
         if not self._api_key:
             if self._allow_no_api_key:
