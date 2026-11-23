@@ -103,19 +103,28 @@ def validate_elimination(update: dict, observations: dict) -> tuple[bool, str]:
     return True, ""
 
 
+def grounding_set(state) -> set[str]:
+    """Observations that ground the current hypothesis statuses: the evidence
+    that eliminated each eliminated hypothesis plus the evidence that strengthened
+    each strengthened one."""
+    grounded: set[str] = set()
+    for h in state.hypotheses:
+        if h.status == "eliminated":
+            grounded.update(h.contradicting_ev)
+        elif h.status == "strengthened":
+            grounded.update(h.supporting_ev)
+    return grounded
+
+
 def validate_answer(state) -> tuple[bool, str]:
-    """The final answer may only cite observations that actually changed a
-    hypothesis's status (appear in some hypothesis's supporting/contradicting_ev)."""
+    """The final answer may only cite observations in the grounding set: those
+    that eliminated an eliminated hypothesis or strengthened a strengthened one."""
     answer_steps = [s for s in state.transcript if s.kind == "answer"]
     if not answer_steps:
         return True, ""
     citations = answer_steps[-1].citations
-    status_changing = set()
-    for h in state.hypotheses:
-        if h.status in ("eliminated", "strengthened"):
-            status_changing.update(h.supporting_ev)
-            status_changing.update(h.contradicting_ev)
-    bad = [c for c in citations if c not in status_changing]
+    grounded = grounding_set(state)
+    bad = [c for c in citations if c not in grounded]
     if bad:
         return False, f"answer cites non-discriminating evidence: {bad}"
     return True, ""

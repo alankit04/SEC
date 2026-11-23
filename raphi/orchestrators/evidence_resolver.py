@@ -21,6 +21,11 @@ EVIDENCE_KINDS = {
     "market_state", "model_signal", "portfolio_context",
 }
 
+# The kinds the reasoning brain may request. model_signal is excluded: it makes a
+# hidden extra Claude call (the filing classifier) and returns a directional
+# signal, which is not evidence about a disclosure.
+BRAIN_OFFERED_KINDS = EVIDENCE_KINDS - {"model_signal"}
+
 # kind -> backend tool name (filing_disclosure is handled specially below)
 _KIND_TO_TOOL = {
     "filing_disclosure":      "sec_filings",

@@ -18,7 +18,9 @@ from langgraph.graph import StateGraph, END
 from raphi.orchestrators.state import WorkflowState
 from raphi.orchestrators.prompt_assembler import build_prompt, STOP_SEQUENCES
 from raphi.orchestrators.transcript_parser import parse_step
-from raphi.orchestrators.grounding import validate_elimination, validate_answer
+from raphi.orchestrators.grounding import (
+    validate_elimination, validate_answer, grounding_set,
+)
 from raphi.orchestrators.cp4_tool_gate import check_request
 from raphi.orchestrators.evidence_resolver import resolve
 from raphi.brain.factory import get_brain
@@ -26,6 +28,11 @@ from backend.retrieval_guardrail import screen_retrieval_result
 
 ITERATION_CAP = 8
 MAX_NOOP_REFUNDS = 3
+
+_MATERIALITY_QUESTION = re.compile(r"\bmaterial(?:ity|ly)?\b", re.IGNORECASE)
+# Evidence kinds that size a risk (revenue, margins, scale): a materiality
+# conclusion must rest on at least one of them, not on filing language alone.
+QUANTITATIVE_ANCHOR_KINDS = frozenset({"financial_fundamentals", "market_state"})
 
 
 def _normalize_focus(focus: str) -> str:
@@ -158,11 +165,12 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
 
             ok, why = validate_elimination(upd, state.observations)
             if not ok:
-                rejection_reason = (
-                    "ungrounded_resurrection"
-                    if hypothesis.status == "eliminated" and new_status == "strengthened"
-                    else "ungrounded_elimination"
-                )
+                if hypothesis.status == "eliminated" and new_status == "strengthened":
+                    rejection_reason = "ungrounded_resurrection"
+                elif hypothesis.status == "open" and new_status == "strengthened":
+                    rejection_reason = "ungrounded_strengthening"
+                else:
+                    rejection_reason = "ungrounded_elimination"
                 state.rejections.append({"reason": rejection_reason,
                                          "target": hyp_id})
                 ctx["reprompt"] = why
@@ -307,10 +315,28 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             state.add_uncertainty_flag(f"uncertain:{reason}")
             record_outcome("UNCERTAIN", reason, ctx["final_answer"])
 
+        def is_materiality_question() -> bool:
+            return bool(_MATERIALITY_QUESTION.search(f"{state.user_query} {state.need}"))
+
+        def has_quantitative_anchor(observation_ids) -> bool:
+            for obs_id in observation_ids:
+                status = state.evidence_status.get(obs_id, {})
+                if (status.get("status") == "ok"
+                        and status.get("kind") in QUANTITATIVE_ANCHOR_KINDS):
+                    return True
+            return False
+
+        def lacks_required_anchor(observation_ids) -> bool:
+            return is_materiality_question() and not has_quantitative_anchor(observation_ids)
+
         if len(survivors) == 1 and eliminated:
             if ctx["final_answer"]:
                 ok, _why = validate_answer(state)
-                if ok:
+                answer_steps = [s for s in state.transcript if s.kind == "answer"]
+                answer_citations = answer_steps[-1].citations if answer_steps else []
+                if ok and lacks_required_anchor(answer_citations):
+                    mark_uncertain("no_quantitative_anchor")
+                elif ok:
                     if answer_references_survivor(ctx["final_answer"]):
                         conclude(ctx["final_answer"])
                     else:
@@ -321,6 +347,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                     state.add_uncertainty_flag("answer_unsupported_citations")
                     mark_uncertain("answer_cites_non_discriminating_evidence",
                                    unsupported_answer=True)
+            elif lacks_required_anchor(grounding_set(state)):
+                mark_uncertain("no_quantitative_anchor")
             else:
                 conclude(synthesized_lone_survivor_conclusion())
         elif not survivors:

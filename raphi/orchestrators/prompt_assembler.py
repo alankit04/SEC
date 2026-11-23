@@ -3,7 +3,7 @@ identical prompt. Teaches the grammar, lists the evidence ontology, and replays 
 running transcript + observations so the (stateless) brain has full context."""
 from __future__ import annotations
 
-from raphi.orchestrators.evidence_resolver import EVIDENCE_KINDS
+from raphi.orchestrators.evidence_resolver import BRAIN_OFFERED_KINDS
 
 STOP_SEQUENCES = ["Observation:"]
 
@@ -45,7 +45,7 @@ Stop after `Action Input:` (the system supplies the Observation).
 
 
 def build_prompt(state) -> str:
-    lines = [_INSTRUCTIONS.format(kinds=", ".join(sorted(EVIDENCE_KINDS)))]
+    lines = [_INSTRUCTIONS.format(kinds=", ".join(sorted(BRAIN_OFFERED_KINDS)))]
     lines.append(f"\nUser query: {state.user_query}")
     if state.validated_tickers:
         lines.append(f"Validated tickers (valid subjects): {', '.join(state.validated_tickers)}")

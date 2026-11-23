@@ -4,14 +4,14 @@ subject, request must discriminate an OPEN hypothesis, and per-kind/total budget
 Ported in spirit from a2a_executor_v2._scoped_tool_guard."""
 from __future__ import annotations
 
-from raphi.orchestrators.evidence_resolver import EVIDENCE_KINDS
+from raphi.orchestrators.evidence_resolver import BRAIN_OFFERED_KINDS
 
 MAX_PER_KIND = 3
 MAX_TOTAL_REQUESTS = 10
 
 
 def check_request(request, state, counts: dict) -> tuple[bool, str]:
-    if request.kind not in EVIDENCE_KINDS:
+    if request.kind not in BRAIN_OFFERED_KINDS:
         return False, f"evidence type {request.kind!r} unavailable"
 
     if request.subject and request.subject not in state.validated_tickers:

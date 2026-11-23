@@ -2,7 +2,7 @@ from raphi.orchestrators.react_loop import run_react_loop, ITERATION_CAP
 from raphi.brain.scripted import ScriptedBrain
 
 # Helper transcripts -------------------------------------------------------
-SETUP = ("Need: decide if AAPL supply chain risk is material\n"
+SETUP = ("Need: decide if AAPL supply chain risk is significant\n"
          "Hypotheses:\n"
          "H1 concentrated single-source exposure [status: open]\n"
          "H2 diversified and immaterial [status: open]\n"
