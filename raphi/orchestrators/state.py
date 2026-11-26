@@ -105,7 +105,9 @@ class Hypothesis:
     supporting_ev: List[str] = field(default_factory=list)
     contradicting_ev: List[str] = field(default_factory=list)
 
-    VALID_STATUSES: ClassVar[frozenset[str]] = frozenset({"open", "eliminated", "strengthened"})
+    # Display order for prompts and reprompts; VALID_STATUSES is derived from it.
+    STATUS_ORDER: ClassVar[tuple[str, ...]] = ("open", "eliminated", "strengthened")
+    VALID_STATUSES: ClassVar[frozenset[str]] = frozenset(STATUS_ORDER)
     TRANSITIONS: ClassVar[dict[str, frozenset[str]]] = {
         "open": frozenset({"eliminated", "strengthened"}),
         "strengthened": frozenset({"eliminated"}),
@@ -148,7 +150,8 @@ class ReasonStep:
     action: Optional["EvidenceRequest"] = None
     answer: Optional[str] = None
     citations: List[str] = field(default_factory=list)
-    parse_errors: List[str] = field(default_factory=list)
+    # {"code": "invalid_status" | "malformed_update", "hyp_id", "status", "line"}
+    parse_errors: List[dict] = field(default_factory=list)
 
 @dataclass
 class WorkflowState:

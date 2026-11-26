@@ -33,6 +33,7 @@ H1 <claim> [status: open]
 H2 <claim> [status: open]
 Update:
 H2 [eliminated] obs=<observation_id> span="<verbatim text from that observation>"
+Status must be exactly one of: open, eliminated, strengthened. Nothing may follow the closing quote of span.
 Thought: <why this evidence discriminates>
 Action: <one evidence kind>
 Action Input: subject=<TICKER>; focus=<topic>; discriminates=H1,H2

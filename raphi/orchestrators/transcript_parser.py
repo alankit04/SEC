@@ -9,6 +9,13 @@ from raphi.orchestrators.state import Hypothesis, EvidenceRequest, ReasonStep
 
 _HYP_RE = re.compile(r"^(H\d+)\s+(.*?)\s*\[status:\s*(\w+)\]\s*$")
 _UPD_RE = re.compile(r'^(H\d+)\s+\[(\w+)\]\s+obs=(\S+)\s+span="(.*)"\s*$')
+# A hypothesis declaration whose status may be any text (multi-word, dashes), so
+# an invalid status is reported instead of the line silently dropping.
+_HYP_ANY_RE = re.compile(r"^(H\d+)\s+(.*?)\s*\[status:\s*([^\]]*?)\s*\]\s*$")
+# Anything that looks like a status update: "H2 [..." or "H2 -> ..." / "H2 → ...".
+_UPD_SHAPED_RE = re.compile(r"^(H\d+)\s*(\[|->|→)")
+_ARROW_STATUS_RE = re.compile(r"^H\d+\s*(?:->|→)\s*(\S+)")
+_LINE_LIMIT = 200
 
 
 def _section(text: str, label: str) -> str | None:
@@ -16,27 +23,73 @@ def _section(text: str, label: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+def _parse_error(code: str, hyp_id: str, status: str | None, line: str) -> dict:
+    return {"code": code, "hyp_id": hyp_id, "status": status, "line": line[:_LINE_LIMIT]}
+
+
+def _bracketed_status(line: str) -> str | None:
+    """Text between the first '[' and its matching ']', or None if unclosed."""
+    start = line.find("[")
+    if start < 0:
+        return None
+    depth = 0
+    for i in range(start, len(line)):
+        if line[i] == "[":
+            depth += 1
+        elif line[i] == "]":
+            depth -= 1
+            if depth == 0:
+                return line[start + 1:i].strip()
+    return None
+
+
+def _update_shaped_error(line: str, hyp_id: str, opener: str) -> dict:
+    """Classify an update-shaped line that is not a well-formed update."""
+    if opener == "[":
+        raw_status = _bracketed_status(line)
+    else:
+        m = _ARROW_STATUS_RE.match(line)
+        raw_status = m.group(1).strip() if m else None
+    if raw_status is None:
+        return _parse_error("malformed_update", hyp_id, None, line)
+    if raw_status.lower().strip() not in Hypothesis.VALID_STATUSES:
+        return _parse_error("invalid_status", hyp_id, raw_status, line)
+    return _parse_error("malformed_update", hyp_id, raw_status, line)
+
+
 def parse_step(text: str) -> ReasonStep:
     need = _section(text, "Need")
 
     hypotheses: list[Hypothesis] = []
-    parse_errors: list[str] = []
-    for line in text.splitlines():
-        m = _HYP_RE.match(line.strip())
-        if m:
-            try:
-                hypotheses.append(Hypothesis(id=m.group(1), claim=m.group(2), status=m.group(3)))
-            except ValueError:
-                parse_errors.append(f"invalid hypothesis status for {m.group(1)}: {m.group(3)}")
-
     updates: list[dict] = []
-    for line in text.splitlines():
-        m = _UPD_RE.match(line.strip())
+    parse_errors: list[dict] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+
+        m = _HYP_ANY_RE.match(line)
         if m:
+            hyp_id, claim, status = m.group(1), m.group(2), m.group(3)
+            try:
+                hypotheses.append(Hypothesis(id=hyp_id, claim=claim, status=status))
+            except ValueError:
+                parse_errors.append(_parse_error("invalid_status", hyp_id, status, line))
+            continue
+
+        m = _UPD_RE.match(line)
+        if m:
+            if m.group(2) not in Hypothesis.VALID_STATUSES:
+                parse_errors.append(
+                    _parse_error("invalid_status", m.group(1), m.group(2), line))
+                continue
             updates.append({
                 "hyp_id": m.group(1), "new_status": m.group(2),
                 "observation_id": m.group(3), "span": m.group(4),
             })
+            continue
+
+        m = _UPD_SHAPED_RE.match(line)
+        if m:
+            parse_errors.append(_update_shaped_error(line, m.group(1), m.group(2)))
 
     answer = _section(text, "Answer")
     citations: list[str] = []

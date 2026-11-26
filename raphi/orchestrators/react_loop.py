@@ -15,7 +15,7 @@ from typing import TypedDict
 
 from langgraph.graph import StateGraph, END
 
-from raphi.orchestrators.state import WorkflowState
+from raphi.orchestrators.state import Hypothesis, WorkflowState
 from raphi.orchestrators.prompt_assembler import build_prompt, STOP_SEQUENCES
 from raphi.orchestrators.transcript_parser import parse_step
 from raphi.orchestrators.grounding import (
@@ -39,6 +39,26 @@ def _normalize_focus(focus: str) -> str:
     """Lower-case, punctuation to spaces, whitespace collapsed — the focus part
     of an exhaustion key, shared by the recording and the checking side."""
     return " ".join(re.sub(r"[^\w\s]", " ", (focus or "").lower()).split())
+
+
+def _invalid_status_message(hyp_id: str, status) -> str:
+    valid = " | ".join(Hypothesis.STATUS_ORDER)
+    return (f"hypothesis {hyp_id} used status {status!r}, which is not allowed. "
+            f"Valid statuses: {valid}. Use \"eliminated\" only with a verbatim span "
+            "that rules the hypothesis out; otherwise leave it open.")
+
+
+def _malformed_update_message(hyp_id: str) -> str:
+    valid = "|".join(Hypothesis.STATUS_ORDER)
+    return (f"the update for {hyp_id} is malformed. Use exactly: {hyp_id} [<{valid}>] "
+            f"obs=<observation_id> span=\"<verbatim text>\" with nothing after the "
+            "closing quote.")
+
+
+def _parse_error_message(parse_error: dict) -> str:
+    if parse_error["code"] == "invalid_status":
+        return _invalid_status_message(parse_error["hyp_id"], parse_error["status"])
+    return _malformed_update_message(parse_error["hyp_id"])
 
 
 class _Tick(TypedDict, total=False):
@@ -72,9 +92,12 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         rejected = False
         staged_hypotheses = {}
         available_hypotheses = {h.id: h for h in state.hypotheses}
+        parse_messages = []
         for parse_error in step.parse_errors:
-            state.rejections.append({"reason": "invalid_hypothesis_status", "target": parse_error})
-            ctx["reprompt"] = parse_error
+            state.rejections.append({"reason": parse_error["code"],
+                                     "target": parse_error["hyp_id"],
+                                     "status": parse_error["status"]})
+            parse_messages.append(_parse_error_message(parse_error))
             rejected = True
 
         for hypothesis in step.hypotheses:
@@ -129,8 +152,9 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
 
             new_status = upd.get("new_status", "")
             if new_status not in hypothesis.VALID_STATUSES:
-                reason = f"invalid hypothesis status {new_status!r}"
-                state.rejections.append({"reason": "invalid_hypothesis_status", "target": hyp_id})
+                reason = _invalid_status_message(hyp_id, new_status)
+                state.rejections.append({"reason": "invalid_status", "target": hyp_id,
+                                         "status": new_status})
                 ctx["reprompt"] = reason
                 rejected = True
                 continue
@@ -177,6 +201,14 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 rejected = True
                 continue
             staged_updates.append((hypothesis, new_status, upd["observation_id"]))
+
+        # Parse-error guidance (valid statuses, update grammar) must survive any
+        # later rejection in the same step: parse messages first, then the other.
+        if parse_messages:
+            messages = list(dict.fromkeys(parse_messages))
+            if ctx["reprompt"] and ctx["reprompt"] not in messages:
+                messages.append(ctx["reprompt"])
+            ctx["reprompt"] = "\n".join(messages)
 
         # Commit hypotheses and evidence updates together. A malformed or rejected
         # update must not leave half of a reasoning step applied to the workflow.
