@@ -336,12 +336,25 @@ _a2a_app = A2AStarletteApplication(
     agent_card=_agent_card,
     http_handler=_handler,
 )
-_a2a_app.add_routes_to_app(app)   # POST / + GET /.well-known/* now on FastAPI
+
+
+def _legacy_a2a_enabled() -> bool:
+    """The agent swarm is retired from every user-facing path: the ReAct loop answers Ask,
+    /api/agentic/query and chat. RAPHI_LEGACY_A2A=1 puts its routes back (parity checks)."""
+    return os.environ.get("RAPHI_LEGACY_A2A", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _mount_retired_routes(target) -> None:
+    if _legacy_a2a_enabled():
+        _a2a_app.add_routes_to_app(target)   # POST / + GET /.well-known/*
+
+
+_mount_retired_routes(app)
 
 # ── Dashboard + static ────────────────────────────────────────────────
 @app.get("/", include_in_schema=False)
 def dashboard():
-    """Serve the RAPHI A2A dashboard (GET / → HTML; POST / → A2A handled above)."""
+    """Serve the RAPHI dashboard."""
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -1092,7 +1105,7 @@ def health():
     return {
         "status": "ok",
         "server": "raphi-unified",
-        "a2a": True,
+        "a2a": _legacy_a2a_enabled(),
         "providers": provider_registry.status(),
     }
 
@@ -3256,6 +3269,24 @@ def _compact_history(history: list, *, max_items: int, per_message_chars: int) -
     return compacted
 
 
+async def _chat_through_the_loop(req: ChatRequest, request: Request):
+    """Chat is the same answer as Ask, in chat's event format (step, token, done)."""
+    tickers = []
+    if not _company_mentions(req.message) and not _extract_ticker_from_text(req.message):
+        # A follow-up ("and its debt?") is about the company already being discussed.
+        tickers = [_resolve_chat_ticker(req)] if (req.history or "ticker" in req.model_fields_set) else []
+    ask = AgenticQueryRequest(query=req.message[:4000], tickers=tickers)
+    async for event, data in _agentic_events(_clean_agentic_query(ask), ask, request):
+        if event == "progress":
+            yield _sse("step", json.dumps({"id": "reasoning", "label": data.get("text", "")}))
+        elif event == "error":
+            yield _sse("error", data.get("message", ""))
+        else:
+            for chunk in _chunk_text(data.get("final_answer", "")):
+                yield _sse("token", chunk)
+    yield _sse("done", "")
+
+
 @api.post("/chat")
 @limiter.limit("10/minute")
 async def chat(req: ChatRequest, request: Request):
@@ -3280,6 +3311,10 @@ async def chat(req: ChatRequest, request: Request):
             yield _sse("token", _chat_identity_response(req.message))
             yield _sse("done", "")
         return StreamingResponse(identity_response(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    if not _legacy_chat_agentic_enabled():
+        return StreamingResponse(_chat_through_the_loop(req, request), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     api_key_anthropic = _anthropic_api_key_for_scope(user_scope)
@@ -4588,7 +4623,17 @@ async def agentic_query(req: AgenticQueryRequest, request: Request):
 async def agentic_query_stream(req: AgenticQueryRequest, request: Request):
     """The same answer as /agentic/query, as server-sent events: `progress` for each step
     as it happens, then one `result` (or `error`)."""
-    clean_query = _clean_agentic_query(req)
+    async def stream(clean_query=_clean_agentic_query(req)):
+        async for event, data in _agentic_events(clean_query, req, request):
+            yield f"event: {event}\ndata: {json.dumps(_json_safe(data), default=_stream_default)}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+async def _agentic_events(clean_query: str, req: AgenticQueryRequest, request: Request):
+    """(event, data) as the run happens: `progress` steps, then one `result` or `error`.
+    Closing the generator stops the run before its next model call."""
     from raphi.orchestrators.react_loop import RunCancelled
 
     loop, events, cancelled = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
@@ -4611,19 +4656,15 @@ async def agentic_query_stream(req: AgenticQueryRequest, request: Request):
             logger.warning("agentic run failed: %s", type(exc).__name__, exc_info=True)
             send("error", {"message": "RAPHI could not finish this answer. Please try again."})
 
-    async def stream():
-        threading.Thread(target=work, name="agentic-run", daemon=True).start()
-        try:
-            while True:
-                event, data = await events.get()
-                yield f"event: {event}\ndata: {json.dumps(_json_safe(data), default=_stream_default)}\n\n"
-                if event != "progress":
-                    return
-        finally:
-            cancelled.set()
-
-    return StreamingResponse(stream(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    threading.Thread(target=work, name="agentic-run", daemon=True).start()
+    try:
+        while True:
+            event, data = await events.get()
+            yield event, data
+            if event != "progress":
+                return
+    finally:
+        cancelled.set()
 
 
 def _stream_default(value):
@@ -4647,7 +4688,9 @@ def _run_agentic(clean_query: str, req: AgenticQueryRequest, request: Request, *
     # dump. The natural-language response handler is a separate plane; this is an
     # interim placeholder reply.
     # A question that names a listed company is finance even without a finance keyword.
-    if classify_input_bucket(clean_query) == "general" and not _company_mentions(clean_query):
+    # So is a question asked about a company given with it (a chat follow-up).
+    if (classify_input_bucket(clean_query) == "general" and not _company_mentions(clean_query)
+            and not (req.tickers and "?" in clean_query)):
         import uuid
 
         from raphi.orchestrators.state import WorkflowState
@@ -4797,15 +4840,11 @@ app.include_router(api)
 # ══════════════════════════════════════════════════════════════════════
 if __name__ == "__main__":
     print("=" * 60)
-    print("RAPHI Unified Server  —  A2A primary + FastAPI sub-router")
+    print("RAPHI Unified Server")
     print("=" * 60)
-    print(f"  A2A endpoint : http://127.0.0.1:9999/")
-    print(f"  Agent card   : http://127.0.0.1:9999/.well-known/agent-card.json")
     print(f"  Dashboard    : http://127.0.0.1:9999/")
     print(f"  Data API     : http://127.0.0.1:9999/api/*")
     print(f"  Auth         : {'✓ RAPHI_API_KEY set' if api_key else '⚠ UNPROTECTED'}")
-    print(f"  Agent swarm  : market-analyst · sec-researcher · ml-signals")
-    print(f"                 portfolio-risk · memo-synthesizer")
     print("=" * 60)
 
     uvicorn.run(

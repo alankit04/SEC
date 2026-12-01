@@ -122,14 +122,17 @@ The server does not load `.env` by itself; `--env-file .env` is what makes `ANTH
 pytest -q
 ```
 
-The server runs on `127.0.0.1:9999`. The chat UI, REST API, and A2A agent endpoint are all served from the same process.
+The server runs on `127.0.0.1:9999`. The UI and REST API are served from the same process. The ReAct loop answers every question (Ask, `/api/agentic/query`, chat).
 
 ### Configuration flags
 
 | Variable | Default | Effect |
 |---|---|---|
 | `RAPHI_REACT_LOOP` | on | The ReAct hypothesis-elimination loop is the agentic engine. Set to `0` (or `false`/`no`/`off`) to use the deprecated legacy rule-based pipeline. |
-| `RAPHI_LEGACY_CHAT_AGENTIC` | off | Deprecated. Set to `1` to re-enable the legacy agent attempt on `/api/chat`. Use `/api/agentic/query` instead. |
+| `RAPHI_LEGACY_CHAT_AGENTIC` | off | Deprecated. Set to `1` to put the old chat pipeline back on `/api/chat`, which otherwise runs the ReAct loop. |
+| `RAPHI_LEGACY_A2A` | off | Deprecated. Set to `1` to serve the retired A2A agent swarm routes (`POST /`, `/.well-known/*`). |
+| `RAPHI_FIRECRAWL` | off | Set to `1` to let `web_research` use Firecrawl (paid credits) when the citation index has nothing. |
+| `RAPHI_VERIFIER_MODEL` | `claude-haiku-5-5` | The small model that checks whether a quote refutes a hypothesis. |
 | `RAPHI_SESSION_SECRET` | unset | Signs browser sessions issued by `POST /api/auth/login`. If unset, `RAPHI_API_KEY` is used. Set it to a value separate from `RAPHI_API_KEY`. |
 | `RAPHI_ALLOW_REMOTE_EMAIL_LOGIN` | off | Allows email login from non-loopback clients. Enable only behind real authentication. Sessions always get the `analyst` role. |
 

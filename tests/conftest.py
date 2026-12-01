@@ -14,6 +14,7 @@ os.environ["RAPHI_API_KEY"] = "test-key"
 # selected by default here. Tests of the new defaults unset these explicitly.
 os.environ.setdefault("RAPHI_REACT_LOOP", "0")
 os.environ.setdefault("RAPHI_LEGACY_CHAT_AGENTIC", "1")
+os.environ.setdefault("RAPHI_LEGACY_A2A", "1")
 # Tests never spend money or write to the live memory database.
 for _key in ("ANTHROPIC_API_KEY", "FIRECRAWL_API_KEY", "CITATION_DATABASE_URL"):
     os.environ.pop(_key, None)
