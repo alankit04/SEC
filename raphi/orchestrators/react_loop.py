@@ -13,6 +13,7 @@ import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from typing import TypedDict
 
 from langgraph.graph import StateGraph, END
@@ -30,7 +31,7 @@ from raphi.orchestrators.grounding import (
 from raphi.orchestrators.cp4_tool_gate import check_request
 from raphi.orchestrators.evidence_resolver import evidence_sources, resolve
 from raphi.brain.factory import get_brain
-from backend.retrieval_guardrail import screen_retrieval_result
+from raphi.evidence import screen
 
 ITERATION_CAP = 8
 MAX_NOOP_REFUNDS = 3
@@ -382,6 +383,9 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                        else "metadata_only" if resolved.metadata_only else "ok")})
         obs_id = f"ev_{len(state.observations) + 1}"
         unused = {"not_used": resolved.not_used} if resolved.not_used else {}
+        if len(resolved.items) == 1:
+            item = resolved.items[0]
+            state.evidence[obs_id] = replace(item, id=obs_id, passage=screen.guard_text(req.kind, item.passage))
         if resolved.unavailable is not None:
             # Retrieval failed loudly: show the brain the explicit unavailable
             # notice, record why, and never treat it as retrieved evidence.
@@ -397,8 +401,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             else:
                 ctx["exhausted"].add((req.kind, req.subject))
             return
-        screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
-        state.observations[obs_id] = screened.get("text", resolved.observation_text)
+        state.observations[obs_id] = screen.guard_text(req.kind, resolved.observation_text)
         state.retrieval_results[obs_id] = resolved.packets
         state.evidence_sources[obs_id] = evidence_sources(resolved.packets)
         # Metadata-only records are shown to the brain (they guide the next

@@ -1,0 +1,103 @@
+{
+ "answer": "Weighed conclusion (no answer was ruled out): not material [supported by: ev_1]. \u201cmaterial\u201d has no grounded support.",
+ "evidence_status": {
+  "ev_1": {
+   "kind": "financial_fundamentals",
+   "status": "ok",
+   "subject": "DUK"
+  },
+  "ev_2": {
+   "kind": "filing_disclosure",
+   "status": "ok",
+   "subject": "DUK"
+  }
+ },
+ "flags": [
+  "weighed_verdict"
+ ],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "strengthened",
+   [
+    "ev_1"
+   ],
+   []
+  ]
+ ],
+ "iteration": 3,
+ "observations": {
+  "ev_1": "[financial_fundamentals | focus: margins] ticker=DUK; summary=Revenue (fiscal year ended 2018-12-31): 1,000 USD\nNet margin (fiscal year ended 2018-12-31): 22.4%",
+  "ev_2": "[filing_disclosure | focus: coal ash remediation] 10-K filed 2026-02-26\nCoal ash remediation could materially and adversely affect results."
+ },
+ "outcome": {
+  "basis": "weighed",
+  "eliminated": [],
+  "reason": "weighed",
+  "status": "CONCLUDED",
+  "survivors": [
+   "H1",
+   "H2"
+  ],
+  "verdict": "NOT_MATERIAL",
+  "withheld_answer": "H2."
+ },
+ "packets": {
+  "ev_1": [
+   {
+    "as_of": "2019-06-30",
+    "summary": "Revenue (fiscal year ended 2018-12-31): 1,000 USD\nNet margin (fiscal year ended 2018-12-31): 22.4%",
+    "ticker": "DUK"
+   }
+  ],
+  "ev_2": [
+   {
+    "accession": "0001326160-26-000014",
+    "filed": "2026-02-26",
+    "form": "10-K",
+    "raw_excerpt": "Coal ash remediation could materially and adversely affect results.",
+    "source_type": "sec",
+    "ticker": "DUK",
+    "url": "https://www.sec.gov/Archives/edgar/data/1326160/000132616026000014/duk.htm"
+   }
+  ]
+ },
+ "progress": [
+  "Working out what to check for DUK",
+  "Checking DUK's financials for: margins",
+  "Found: company financials",
+  "Weighing the evidence",
+  "Supported: not material",
+  "Reading DUK's filings for: coal ash remediation",
+  "Found: DUK 10-K filed 2026-02-26",
+  "Weighing the evidence"
+ ],
+ "prompts": [
+  "4375116086437998",
+  "1438b4d6c8c501d3",
+  "f4dd29c802ae787f"
+ ],
+ "rejections": [],
+ "sources": {
+  "ev_1": [],
+  "ev_2": [
+   {
+    "label": "DUK 10-K filed 2026-02-26",
+    "url": "https://www.sec.gov/Archives/edgar/data/1326160/000132616026000014/duk.htm"
+   }
+  ]
+ },
+ "spans": {
+  "H2": {
+   "strengthened": {
+    "ev_1": "Net margin (fiscal year ended 2018-12-31): 22.4%"
+   }
+  }
+ }
+}

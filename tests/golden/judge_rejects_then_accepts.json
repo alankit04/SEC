@@ -1,0 +1,119 @@
+{
+ "answer": "\u201cCoal ash liability is material\u201d stands.",
+ "evidence_status": {
+  "ev_1": {
+   "kind": "filing_disclosure",
+   "status": "ok",
+   "subject": "DUK"
+  },
+  "ev_2": {
+   "kind": "market_state",
+   "status": "ok",
+   "subject": "DUK"
+  }
+ },
+ "flags": [],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "eliminated",
+   [],
+   [
+    "ev_1"
+   ]
+  ]
+ ],
+ "iteration": 3,
+ "observations": {
+  "ev_1": "[filing_disclosure | focus: customer concentration] 10-K filed 2026-02-26\nCustomer concentration is low; no customer exceeds 4% of revenue.",
+  "ev_2": "[market_state | focus: price] ticker=DUK; name=Duke Energy; price=120.5; revenue=33365000192; net_income=5312000000; beta=0.308"
+ },
+ "outcome": {
+  "basis": "eliminated",
+  "eliminated": [
+   "H2"
+  ],
+  "reason": "single_survivor",
+  "status": "CONCLUDED",
+  "survivors": [
+   "H1"
+  ],
+  "verdict": null,
+  "withheld_answer": null
+ },
+ "packets": {
+  "ev_1": [
+   {
+    "accession": "0001326160-26-000014",
+    "filed": "2026-02-26",
+    "form": "10-K",
+    "raw_excerpt": "Customer concentration is low; no customer exceeds 4% of revenue.",
+    "source_type": "sec",
+    "ticker": "DUK",
+    "url": "https://www.sec.gov/Archives/edgar/data/1326160/000132616026000014/duk.htm"
+   }
+  ],
+  "ev_2": [
+   {
+    "beta": 0.308,
+    "name": "Duke Energy",
+    "net_income": 5312000000,
+    "price": 120.5,
+    "quote_url": "https://finance.yahoo.com/quote/DUK",
+    "revenue": 33365000192,
+    "source_type": "market",
+    "ticker": "DUK"
+   }
+  ]
+ },
+ "progress": [
+  "Working out what to check for DUK",
+  "Considering: Coal ash liability is material",
+  "Considering: Customer concentration is a risk",
+  "Reading DUK's filings for: customer concentration",
+  "Checking DUK's market data for: price",
+  "Found: DUK 10-K filed 2026-02-26",
+  "Found: DUK on Yahoo Finance",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Set aside: Customer concentration is a risk"
+ ],
+ "prompts": [
+  "c3b66492a67c91d1",
+  "76715cdbeff54d75",
+  "0b1dc9fd704bcca0"
+ ],
+ "rejections": [
+  {
+   "reason": "unverified_elimination",
+   "target": "H1"
+  }
+ ],
+ "sources": {
+  "ev_1": [
+   {
+    "label": "DUK 10-K filed 2026-02-26",
+    "url": "https://www.sec.gov/Archives/edgar/data/1326160/000132616026000014/duk.htm"
+   }
+  ],
+  "ev_2": [
+   {
+    "label": "DUK on Yahoo Finance",
+    "url": "https://finance.yahoo.com/quote/DUK"
+   }
+  ]
+ },
+ "spans": {
+  "H2": {
+   "eliminated": {
+    "ev_1": "no customer exceeds 4% of revenue"
+   }
+  }
+ }
+}

@@ -1,0 +1,91 @@
+{
+ "answer": "I read DUK 10-K filed 2026-02-26, but nothing in it clearly supports or rules out an answer.",
+ "evidence_status": {
+  "ev_1": {
+   "kind": "filing_disclosure",
+   "status": "ok",
+   "subject": "DUK"
+  }
+ },
+ "flags": [
+  "uncertain:multiple_open"
+ ],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "open",
+   [],
+   []
+  ]
+ ],
+ "iteration": 4,
+ "observations": {
+  "ev_1": "[filing_disclosure | focus: customer concentration] 10-K filed 2026-02-26\nCustomer concentration is low; no customer exceeds 4% of revenue."
+ },
+ "outcome": {
+  "basis": null,
+  "eliminated": [],
+  "reason": "multiple_open",
+  "status": "UNCERTAIN",
+  "survivors": [
+   "H1",
+   "H2"
+  ],
+  "verdict": null,
+  "withheld_answer": "H1."
+ },
+ "packets": {
+  "ev_1": [
+   {
+    "accession": "0001326160-26-000014",
+    "filed": "2026-02-26",
+    "form": "10-K",
+    "raw_excerpt": "Customer concentration is low; no customer exceeds 4% of revenue.",
+    "source_type": "sec",
+    "ticker": "DUK",
+    "url": "https://www.sec.gov/Archives/edgar/data/1326160/000132616026000014/duk.htm"
+   }
+  ]
+ },
+ "progress": [
+  "Working out what to check for DUK",
+  "Considering: Coal ash liability is material",
+  "Considering: Customer concentration is a risk",
+  "Reading DUK's filings for: customer concentration",
+  "Found: DUK 10-K filed 2026-02-26",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Weighing the evidence"
+ ],
+ "prompts": [
+  "c3b66492a67c91d1",
+  "b17a2e724d983771",
+  "9a92f2c77356d57a",
+  "3fcaf2cd1d3fead4"
+ ],
+ "rejections": [
+  {
+   "reason": "ungrounded_elimination",
+   "target": "H2"
+  },
+  {
+   "reason": "ungrounded_elimination",
+   "target": "H2"
+  }
+ ],
+ "sources": {
+  "ev_1": [
+   {
+    "label": "DUK 10-K filed 2026-02-26",
+    "url": "https://www.sec.gov/Archives/edgar/data/1326160/000132616026000014/duk.htm"
+   }
+  ]
+ },
+ "spans": {}
+}

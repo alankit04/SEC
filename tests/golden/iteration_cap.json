@@ -1,0 +1,61 @@
+{
+ "answer": "I gathered no usable evidence for DUK, so I can't answer this yet.",
+ "evidence_status": {},
+ "flags": [
+  "uncertain:iteration_cap"
+ ],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "open",
+   [],
+   []
+  ]
+ ],
+ "iteration": 8,
+ "observations": {},
+ "outcome": {
+  "basis": null,
+  "eliminated": [],
+  "reason": "iteration_cap",
+  "status": "UNCERTAIN",
+  "survivors": [
+   "H1",
+   "H2"
+  ],
+  "verdict": null,
+  "withheld_answer": null
+ },
+ "packets": {},
+ "progress": [
+  "Working out what to check for DUK",
+  "Considering: Coal ash liability is material",
+  "Considering: Customer concentration is a risk",
+  "Still working out what to check",
+  "Still working out what to check",
+  "Still working out what to check",
+  "Still working out what to check",
+  "Still working out what to check",
+  "Still working out what to check",
+  "Still working out what to check"
+ ],
+ "prompts": [
+  "c3b66492a67c91d1",
+  "96986cfbb474f609",
+  "96986cfbb474f609",
+  "96986cfbb474f609",
+  "96986cfbb474f609",
+  "96986cfbb474f609",
+  "96986cfbb474f609",
+  "96986cfbb474f609"
+ ],
+ "rejections": [],
+ "sources": {},
+ "spans": {}
+}

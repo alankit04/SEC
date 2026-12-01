@@ -203,6 +203,7 @@ class WorkflowState:
     # obs_id -> {"status","kind","subject",...}; status is "ok", "unavailable" or
     # "metadata_only" (filing records only, no filing text: never grounds a status change)
     evidence_status: dict = field(default_factory=dict)
+    evidence: dict = field(default_factory=dict)   # observation id -> raphi.evidence.contract.Evidence
     evidence_sources: dict = field(default_factory=dict)   # observation id -> [{label, url}]
     # hypothesis id -> status -> {observation id: the verbatim quote accepted for it}
     grounding_spans: dict = field(default_factory=dict)

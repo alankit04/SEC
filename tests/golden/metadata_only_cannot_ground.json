@@ -1,0 +1,89 @@
+{
+ "answer": "I gathered no usable evidence for DUK, so I can't answer this yet.",
+ "evidence_status": {
+  "ev_1": {
+   "kind": "material_events",
+   "status": "metadata_only",
+   "subject": "DUK"
+  }
+ },
+ "flags": [
+  "uncertain:multiple_open"
+ ],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "open",
+   [],
+   []
+  ]
+ ],
+ "iteration": 3,
+ "observations": {
+  "ev_1": "[material_events | focus: impairment] ticker=DUK\nrecent_8k: 1 record(s) in the last 90 days: 8-K filed 2026-11-02, accession 0001-26-9\nform4: 0 records in the last 90 days\nRecords are filing metadata only; filing text was not retrieved."
+ },
+ "outcome": {
+  "basis": null,
+  "eliminated": [],
+  "reason": "multiple_open",
+  "status": "UNCERTAIN",
+  "survivors": [
+   "H1",
+   "H2"
+  ],
+  "verdict": null,
+  "withheld_answer": "H1."
+ },
+ "packets": {
+  "ev_1": [
+   {
+    "form4": [],
+    "period_days": 90,
+    "recent_8k": [
+     {
+      "accession": "0001-26-9",
+      "documents_url": "https://www.sec.gov/x/",
+      "filed": "2026-11-02",
+      "form": "8-K"
+     }
+    ],
+    "ticker": "DUK"
+   }
+  ]
+ },
+ "progress": [
+  "Working out what to check for DUK",
+  "Considering: Coal ash liability is material",
+  "Considering: Customer concentration is a risk",
+  "Looking for recent DUK events: impairment",
+  "Found filing records only, no text (latest: DUK 8-K filed 2026-11-02)",
+  "Weighing the evidence",
+  "Weighing the evidence"
+ ],
+ "prompts": [
+  "d64a839453ffef3d",
+  "f008c779b4a679b7",
+  "5a12acf56b637da4"
+ ],
+ "rejections": [
+  {
+   "reason": "cites_metadata_only",
+   "target": "H2"
+  }
+ ],
+ "sources": {
+  "ev_1": [
+   {
+    "label": "DUK 8-K filed 2026-11-02",
+    "url": "https://www.sec.gov/x/"
+   }
+  ]
+ },
+ "spans": {}
+}

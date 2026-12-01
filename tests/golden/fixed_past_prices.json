@@ -1,0 +1,87 @@
+{
+ "answer": "I read market data, but nothing in it clearly supports or rules out an answer.",
+ "evidence_status": {
+  "ev_1": {
+   "can_eliminate": false,
+   "kind": "market_state",
+   "status": "ok",
+   "subject": "DUK"
+  }
+ },
+ "flags": [
+  "uncertain:multiple_open"
+ ],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "open",
+   [],
+   []
+  ]
+ ],
+ "iteration": 5,
+ "observations": {
+  "ev_1": "[market_state | focus: returns] ticker=DUK; summary=12-month return: -4.0%"
+ },
+ "outcome": {
+  "basis": null,
+  "eliminated": [],
+  "reason": "multiple_open",
+  "status": "UNCERTAIN",
+  "survivors": [
+   "H1",
+   "H2"
+  ],
+  "verdict": null,
+  "withheld_answer": "H2."
+ },
+ "packets": {
+  "ev_1": [
+   {
+    "as_of": "2019-06-30",
+    "summary": "12-month return: -4.0%",
+    "ticker": "DUK"
+   }
+  ]
+ },
+ "progress": [
+  "Working out what to check for DUK",
+  "Checking DUK's market data for: returns",
+  "Found: market data",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Weighing the evidence"
+ ],
+ "prompts": [
+  "4375116086437998",
+  "8e504764a9996708",
+  "b2d0500dcbfa4f8b",
+  "c4a4ff232474621a",
+  "616af59c7cb5da2e"
+ ],
+ "rejections": [
+  {
+   "reason": "past_prices_cannot_eliminate",
+   "target": "H1"
+  },
+  {
+   "reason": "hypotheses_fixed",
+   "target": "H3"
+  },
+  {
+   "reason": "gate_denied",
+   "target": "evidence type 'web_research' unavailable"
+  }
+ ],
+ "sources": {
+  "ev_1": []
+ },
+ "spans": {}
+}

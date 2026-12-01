@@ -1,0 +1,96 @@
+{
+ "answer": "I could not retrieve your portfolio and a company filing for DUK, so I can't answer this yet.",
+ "evidence_status": {
+  "ev_1": {
+   "kind": "portfolio_context",
+   "reason": "tool_error",
+   "status": "unavailable",
+   "subject": "DUK"
+  },
+  "ev_2": {
+   "kind": "filing_disclosure",
+   "reason": "no_matching_passage",
+   "status": "unavailable",
+   "subject": "DUK"
+  }
+ },
+ "flags": [
+  "uncertain:multiple_open"
+ ],
+ "hypotheses": [
+  [
+   "H1",
+   "open",
+   [],
+   []
+  ],
+  [
+   "H2",
+   "open",
+   [],
+   []
+  ]
+ ],
+ "iteration": 7,
+ "observations": {
+  "ev_1": "[EVIDENCE UNAVAILABLE | portfolio_context | DUK] reason: tool_error. no portfolio. No evidence was retrieved by this request; do not draw conclusions from it.",
+  "ev_2": "[EVIDENCE UNAVAILABLE | filing_disclosure | DUK] reason: no_matching_passage. no passage in the filing or its exhibits mentions the focus 'zzzz qqqq'. No evidence was retrieved by this request; do not draw conclusions from it."
+ },
+ "outcome": {
+  "basis": null,
+  "eliminated": [],
+  "reason": "multiple_open",
+  "status": "UNCERTAIN",
+  "survivors": [
+   "H1",
+   "H2"
+  ],
+  "verdict": null,
+  "withheld_answer": "unknown."
+ },
+ "packets": {},
+ "progress": [
+  "Working out what to check for DUK",
+  "Considering: Coal ash liability is material",
+  "Considering: Customer concentration is a risk",
+  "Checking your portfolio for: weights",
+  "Nothing usable found: your portfolio",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Reading DUK's filings for: zzzz qqqq",
+  "Nothing usable found: a company filing",
+  "Weighing the evidence",
+  "Weighing the evidence",
+  "Weighing the evidence"
+ ],
+ "prompts": [
+  "3bc2397b58d21f27",
+  "59cf0f3966691ebb",
+  "5e654f918fb056ce",
+  "b7ac46887918d7d3",
+  "b14c8513a8634779",
+  "ad00d2eab6639a2b",
+  "7f42da567f643771"
+ ],
+ "rejections": [
+  {
+   "reason": "evidence_kind_exhausted",
+   "target": "portfolio_context:DUK"
+  },
+  {
+   "reason": "gate_denied",
+   "target": "evidence type 'model_signal' unavailable"
+  },
+  {
+   "reason": "evidence_kind_exhausted",
+   "target": "filing_disclosure:DUK"
+  },
+  {
+   "reason": "gate_denied",
+   "target": "subject 'TSLA' not validated"
+  }
+ ],
+ "sources": {},
+ "spans": {}
+}
