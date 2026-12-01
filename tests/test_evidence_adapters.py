@@ -315,3 +315,10 @@ def test_training_and_exam_runs_do_not_get_the_new_kinds():
 def test_dated_questions_never_see_todays_sources(monkeypatch, kind):
     monkeypatch.setattr(er, "call_tool", lambda *a, **k: pytest.fail("must not fetch"))
     assert er.resolve(req(kind), NS(as_of="2019-06-30")).unavailable.reason == "not_point_in_time"
+
+
+def test_a_list_of_filing_records_never_becomes_citable_by_merging():
+    known = {"ev_1": ev("ev_1")}
+    assert screen.find_duplicate(known, ev("", "8-K filed 2026-11-02", status="metadata_only")) is None
+    assert screen.find_duplicate({"ev_1": ev("ev_1", status="metadata_only")}, ev("", "other")) is None
+    assert screen.find_duplicate(known, ev("", "older text", status="stale")) is None     # nor does stale text become current

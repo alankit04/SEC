@@ -53,7 +53,7 @@ def find_duplicate(known: dict, item: Evidence) -> str | None:
     if item.status == "unavailable":
         return None
     for obs_id, held in known.items():
-        if held.status == "unavailable" or held.subject != item.subject:
+        if held.status != item.status or held.subject != item.subject:   # text never changes standing by merging
             continue
         if held.content_hash == item.content_hash or (item.source.url and held.source.url == item.source.url):
             return obs_id
