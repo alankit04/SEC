@@ -381,13 +381,14 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             "status": (resolved.unavailable.reason if resolved.unavailable is not None
                        else "metadata_only" if resolved.metadata_only else "ok")})
         obs_id = f"ev_{len(state.observations) + 1}"
+        unused = {"not_used": resolved.not_used} if resolved.not_used else {}
         if resolved.unavailable is not None:
             # Retrieval failed loudly: show the brain the explicit unavailable
             # notice, record why, and never treat it as retrieved evidence.
             state.observations[obs_id] = resolved.observation_text
             state.evidence_status[obs_id] = {
                 "status": "unavailable", "reason": resolved.unavailable.reason,
-                "kind": req.kind, "subject": req.subject,
+                "kind": req.kind, "subject": req.subject, **unused,
             }
             if resolved.unavailable.reason == "no_matching_passage":
                 # The source was retrieved; only this focus matched nothing, so a
@@ -404,7 +405,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         # request) but never ground a status change; they do not exhaust the kind.
         state.evidence_status[obs_id] = {
             "status": "metadata_only" if resolved.metadata_only else "ok",
-            "kind": req.kind, "subject": req.subject,
+            "kind": req.kind, "subject": req.subject, **unused,
         }
         if state.as_of and req.kind == "market_state":
             # Past price ratios: may strengthen, never eliminate.

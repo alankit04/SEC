@@ -102,7 +102,8 @@ def _firecrawl_fallback(tool_name: str, kwargs: dict) -> dict | list | None:
 # call, never an error or an empty result. The cache is async, so it lives on one
 # background event loop that every thread submits to.
 _CACHE_TTL_S = {"stock_detail": 60, "stock_news": 120, "sec_filings": 300,
-                "edgar_live_summary": 300, "xbrl_fundamentals": 3600, "price_history": 3600}
+                "edgar_live_summary": 300, "xbrl_fundamentals": 3600, "price_history": 3600,
+                "web_research": 86_400}
 _cache_lock = threading.Lock()
 _cache_loop = None
 _cache = None
@@ -192,6 +193,10 @@ def _call_tool(tool_name, **kwargs):
         elif tool_name == "xbrl_fundamentals":
             from backend import point_in_time
             return point_in_time.fundamentals_as_of(kwargs["ticker"], kwargs["as_of"])
+
+        elif tool_name == "web_research":
+            from backend import web_research
+            return web_research.research(kwargs["ticker"], kwargs["focus"])
 
         elif tool_name == "price_history":
             from backend import point_in_time

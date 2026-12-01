@@ -4,14 +4,17 @@ subject, request must discriminate an OPEN hypothesis, and per-kind/total budget
 Ported in spirit from a2a_executor_v2._scoped_tool_guard."""
 from __future__ import annotations
 
-from raphi.orchestrators.evidence_resolver import BRAIN_OFFERED_KINDS
+from raphi.orchestrators.evidence_resolver import BRAIN_OFFERED_KINDS, FIXED_ANSWER_KINDS
 
 MAX_PER_KIND = 3
 MAX_TOTAL_REQUESTS = 10
+# Slower and paid per call.
+MAX_PER_KIND_OVERRIDES = {"web_research": 2}
 
 
 def check_request(request, state, counts: dict) -> tuple[bool, str]:
-    if request.kind not in BRAIN_OFFERED_KINDS:
+    offered = FIXED_ANSWER_KINDS if getattr(state, "fixed_hypotheses", False) else BRAIN_OFFERED_KINDS
+    if request.kind not in offered:
         return False, f"evidence type {request.kind!r} unavailable"
 
     if request.subject and request.subject not in state.validated_tickers:
@@ -28,7 +31,7 @@ def check_request(request, state, counts: dict) -> tuple[bool, str]:
 
     if counts.get("__total__", 0) >= MAX_TOTAL_REQUESTS:
         return False, "evidence budget exhausted (total)"
-    if counts.get(request.kind, 0) >= MAX_PER_KIND:
+    if counts.get(request.kind, 0) >= MAX_PER_KIND_OVERRIDES.get(request.kind, MAX_PER_KIND):
         return False, f"evidence budget exhausted for kind {request.kind!r}"
 
     return True, ""

@@ -3453,7 +3453,7 @@ function renderAgenticResult(data) {
   const sourceItems = Object.keys(sources).filter(id => used.has(id)).flatMap(id =>
     (Array.isArray(sources[id]) ? sources[id] : [])
       .filter(s => s && /^https:\/\//i.test(text(s.url)))
-      .map(s => `<li><code>${escapeHtml(id)}</code> <a href="${escapeHtml(text(s.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text(s.label))}</a></li>`));
+      .map(s => `<li><code>${escapeHtml(id)}</code> <a href="${escapeHtml(text(s.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text(s.label))}</a>${s.tier ? ` <span class="hyp-status">Tier ${escapeHtml(text(s.tier))}</span>` : ''}</li>`));
   if (sourceItems.length) {
     parts.push(`<div class="agentic-hypotheses agentic-sources"><div class="agentic-section-title">Sources</div><ul>${sourceItems.join('')}</ul></div>`);
   }
@@ -3474,8 +3474,16 @@ function renderAgenticResult(data) {
   if (obsKeys.length) {
     const items = obsKeys.map(key => {
       const raw = text(observations[key]);
-      const clipped = raw.length > 600 ? `${raw.slice(0, 600)}…` : raw;
-      return `<li><code>${escapeHtml(key)}</code> ${escapeHtml(clipped)}</li>`;
+      const limit = raw.startsWith('[web_research') ? 4000 : 600;
+      const clipped = raw.length > limit ? `${raw.slice(0, limit)}…` : raw;
+      const links = (Array.isArray(sources[key]) ? sources[key] : [])
+        .filter(s => s && /^https:\/\//i.test(text(s.url)))
+        .map(s => `<a href="${escapeHtml(text(s.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text(s.label))}</a>`).join(', ');
+      const status = (d.evidence_status && d.evidence_status[key]) || {};
+      const unused = (Array.isArray(status.not_used) ? status.not_used : [])
+        .map(n => `${escapeHtml(text(n && n.source))} (${escapeHtml(text(n && n.reason))})`).join(', ');
+      const extra = (links ? `<br>Sources: ${links}` : '') + (unused ? `<br>Found but not used: ${unused}` : '');
+      return `<li><code>${escapeHtml(key)}</code> <span>${escapeHtml(clipped)}${extra}</span></li>`;
     }).join('');
     reasoning.push(`<div class="agentic-evidence"><div class="agentic-section-title">Evidence (${obsKeys.length})</div><ul>${items}</ul></div>`);
   }

@@ -307,3 +307,29 @@ def test_a_weighed_answer_is_not_labelled_as_settled(render_js, tmp_path):
     p["outcome"] = {"status": "CONCLUDED", "reason": "weighed_mixed", "basis": "weighed_mixed"}
     html = _render(render_js, p, tmp_path)
     assert "Weighed: evidence is mixed" in html and ">CONCLUDED<" not in html and "weighed_mixed" not in html
+
+
+def _web_payload():
+    p = _uncertain_payload()
+    p["observations"] = {"ev_1": "[web_research | focus: x] " + "w" * 900, "ev_2": "market data"}
+    p["evidence_sources"] = {
+        "ev_1": [{"label": "Reuters, 2026-11-20", "url": "https://www.reuters.com/a", "publisher": "Reuters",
+                  "published": "2026-11-20", "tier": 2}],
+        "ev_2": [{"label": "DUK on Yahoo Finance", "url": "https://finance.yahoo.com/quote/DUK"}]}
+    p["evidence_status"] = {"ev_1": {"status": "ok", "not_used": [
+        {"source": "www.reddit.com", "reason": "not a trusted source"}, {"source": XSS_IMG, "reason": XSS_SCRIPT}]}}
+    return p
+
+
+def test_web_sources_show_publisher_date_and_tier(render_js, tmp_path):
+    head = _render(render_js, _web_payload(), tmp_path).split("How RAPHI reasoned")[0]
+    for part in ("Reuters, 2026-11-20", "Tier 2", 'href="https://www.reuters.com/a"'):
+        assert part in head
+
+
+def test_evidence_lists_everything_retrieved_including_unused(render_js, tmp_path):
+    html = _render(render_js, _web_payload(), tmp_path)
+    reasoning = html.split("How RAPHI reasoned")[1]
+    for part in ("w" * 900, "market data", "finance.yahoo.com/quote/DUK", "www.reddit.com", "not a trusted source"):
+        assert part in reasoning
+    assert XSS_IMG not in html and XSS_SCRIPT not in html

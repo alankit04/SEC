@@ -81,7 +81,7 @@ def weighed_answer(state, *, size_unknown: bool) -> str:
 
 _KIND_WORDS = {"filing_disclosure": "a company filing", "financial_fundamentals": "company financials",
                "market_state": "market data", "material_events": "recent filing records",
-               "portfolio_context": "your portfolio"}
+               "portfolio_context": "your portfolio", "web_research": "trusted web sources"}
 
 _MISSING = {
     "no_quantitative_anchor": "found no figure that shows how large the risk is",
@@ -156,6 +156,7 @@ _ASKING = {"filing_disclosure": "Reading {s}'s filings for: {f}",
            "financial_fundamentals": "Checking {s}'s financials for: {f}",
            "market_state": "Checking {s}'s market data for: {f}",
            "material_events": "Looking for recent {s} events: {f}",
+           "web_research": "Searching trusted sources on {s} for: {f}",
            "portfolio_context": "Checking your portfolio for: {f}"}
 
 

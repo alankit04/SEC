@@ -13,6 +13,7 @@ import os
 import re
 import threading
 from dataclasses import dataclass, field
+from datetime import date
 
 from raphi.orchestrators.tool_executor import call_tool
 
@@ -20,13 +21,16 @@ logger = logging.getLogger(__name__)
 
 EVIDENCE_KINDS = {
     "filing_disclosure", "financial_fundamentals", "material_events",
-    "market_state", "model_signal", "portfolio_context",
+    "market_state", "model_signal", "portfolio_context", "web_research",
 }
 
 # The kinds the reasoning brain may request. model_signal is excluded: it makes a
 # hidden extra Claude call (the filing classifier) and returns a directional
 # signal, which is not evidence about a disclosure.
 BRAIN_OFFERED_KINDS = EVIDENCE_KINDS - {"model_signal"}
+# Training and exam runs (fixed answers, usually dated) keep the kinds they were built
+# with; today's web would also leak what happened after the question's date.
+FIXED_ANSWER_KINDS = BRAIN_OFFERED_KINDS - {"web_research"}
 
 # kind -> backend tool name (filing_disclosure is handled specially below)
 _KIND_TO_TOOL = {
@@ -77,7 +81,7 @@ _AS_OF_KIND_TO_TOOL = {
 # Kinds that only have a CURRENT data source (the user's live portfolio, the live
 # model signal). For an as_of query they fail loudly instead of leaking
 # post-as_of information.
-NO_POINT_IN_TIME_SOURCE = frozenset({"portfolio_context", "model_signal"})
+NO_POINT_IN_TIME_SOURCE = frozenset({"portfolio_context", "model_signal", "web_research"})
 
 _PASSAGE_LIMIT = 700
 _DETAIL_LIMIT = 200
@@ -100,6 +104,8 @@ class ResolvedEvidence:
     # accession, ...) with no event or filing text: it may guide the next
     # request but can never ground a hypothesis status change.
     metadata_only: bool = False
+    # Found but not shown to the brain: [{"source", "reason"}].
+    not_used: list = field(default_factory=list)
 
 
 _SENTENCE_END = re.compile(r"[.?!](?=\s)|\n")
@@ -376,6 +382,11 @@ def evidence_sources(packets: list) -> list[dict]:
         if not isinstance(packet, dict):
             continue
         ticker = str(packet.get("ticker") or "")
+        if packet.get("source_type") == "web":
+            add(f"{packet.get('publisher')}, {packet.get('published')}", packet.get("url"))
+            if sources and sources[-1]["url"] == packet.get("url"):
+                sources[-1].update({k: packet.get(k) for k in ("publisher", "published", "tier")})
+            continue
         if _is_record(packet):
             add_record(packet, ticker)
         if packet.get("quote_url"):
@@ -497,6 +508,30 @@ def _search_exhibits(edgar_live, accession: str, cik: str, primary_doc, focus: s
     return best[0], best[1], best[2], had_text
 
 
+def _today() -> str:
+    return date.today().isoformat()
+
+
+def _resolve_web(request) -> ResolvedEvidence:
+    kind, subject = "web_research", request.subject
+    # Cached per subject, focus and day (see tool_executor).
+    result = call_tool(kind, ticker=subject, focus=" ".join((request.focus or "").lower().split()), day=_today())
+    result = result if isinstance(result, dict) else {"error": "no result"}
+    not_used = list(result.get("not_used") or [])
+    if result.get("error"):
+        # Nothing on this focus: another focus may still work. A failed search may not.
+        reason = "no_matching_passage" if result.get("reason") == "no_web_results" else "tool_error"
+        out = _unavailable(kind, subject, reason, str(result["error"]))
+        out.not_used = not_used
+        return out
+    packets = result.get("results") or []
+    parts = [f"Source {i}: {p['publisher']} (tier {p['tier']}), published {p['published']}, {p['url']}\n{p['raw_excerpt']}"
+             for i, p in enumerate(packets, 1)]
+    return ResolvedEvidence(
+        observation_text=f"[web_research | focus: {request.focus}] {len(packets)} source(s)\n" + "\n\n".join(parts),
+        packets=packets, not_used=not_used)
+
+
 def _is_substantive_value(value) -> bool:
     if value is None:
         return False
@@ -596,6 +631,8 @@ def _resolve(request, state) -> ResolvedEvidence:
         return _unavailable(request.kind, request.subject, "not_point_in_time",
                             f"no source for {request.kind} as of {as_of} exists yet; "
                             "current data would leak information from after that date")
+    if request.kind == "web_research":
+        return _resolve_web(request)
     tool_name = _KIND_TO_TOOL[request.kind]
     if as_of and request.kind in _AS_OF_KIND_TO_TOOL:
         result = call_tool(_AS_OF_KIND_TO_TOOL[request.kind], ticker=request.subject,
