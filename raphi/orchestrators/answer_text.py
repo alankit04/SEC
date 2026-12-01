@@ -17,17 +17,21 @@ def _number(value: float) -> str:
     return f"{value:g}"
 
 
+def _show_field(m) -> str:
+    try:
+        shown = _number(float(m.group(2)))
+    except ValueError:
+        shown = m.group(2)
+    return f"{m.group(1).replace('_', ' ')} {shown}" + ("%" if m.group(1) in _PERCENT_FIELDS else "")
+
+
 def show_quote(span: str) -> str:
     """A data field reads as words and a number; filing text stays a verbatim quote.
     Currency is not shown because the source does not state it."""
     text = " ".join((span or "").split())
-    m = _FIELD.match(text)
-    if m:
-        try:
-            shown = _number(float(m.group(2)))
-        except ValueError:
-            shown = m.group(2)
-        return f"{m.group(1).replace('_', ' ')} {shown}" + ("%" if m.group(1) in _PERCENT_FIELDS else "")
+    fields = [_FIELD.match(part.strip()) for part in text.rstrip("; ").split(";")]
+    if all(fields):
+        return ", ".join(_show_field(m) for m in fields)
     if len(text) > _QUOTE_LIMIT:
         text = text[:_QUOTE_LIMIT].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
     return f"“{text}”"

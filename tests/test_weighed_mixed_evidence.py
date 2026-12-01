@@ -112,6 +112,9 @@ def test_the_output_guardrail_keeps_the_weighed_answer_intact():
     ("net_income=5312000000", "net income 5.31 billion"), ("revenue=850000000", "revenue 850 million"),
     ("beta=0.308", "beta 0.308"), ("revenue_growth=6.2", "revenue growth 6.2%"),
     ("market_cap=3618042019840", "market cap 3.62 trillion"), ("net_income=-2500000", "net income -2.5 million"),
+    ("net_income=5312000000; eps=6.82; beta=0.308", "net income 5.31 billion, eps 6.82, beta 0.308"),
+    ("revenue=1000000;", "revenue 1 million"),
+    ("Rates = 5; see note", "“Rates = 5; see note”"),
     ("A plain sentence from a filing.", "“A plain sentence from a filing.”")])
 def test_quotes_are_shown_in_plain_language(span, shown):
     from raphi.orchestrators.answer_text import show_quote
