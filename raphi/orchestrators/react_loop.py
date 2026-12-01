@@ -10,6 +10,7 @@ loop and untrusted at the boundaries."""
 from __future__ import annotations
 
 import re
+import time
 import uuid
 from typing import TypedDict
 
@@ -61,6 +62,22 @@ def _parse_error_message(parse_error: dict) -> str:
     return _malformed_update_message(parse_error["hyp_id"])
 
 
+_TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+
+
+def _ms(since: float) -> int:
+    return round((time.perf_counter() - since) * 1000)
+
+
+def _total_timings(timings: dict, started: float) -> None:
+    turns = timings["turns"]
+    timings["total_ms"] = _ms(started)
+    timings["brain_ms"] = sum(t["brain_ms"] for t in turns)
+    timings["tool_ms"] = sum(c["ms"] for t in turns for c in t["tools"])
+    for key in _TOKEN_KEYS:
+        timings[key] = sum(t[key] or 0 for t in turns)
+
+
 class _Tick(TypedDict, total=False):
     tick: int
 
@@ -93,7 +110,12 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         if ctx["reprompt"]:
             prompt += f"\n\nYour previous step was rejected: {ctx['reprompt']}\nTry again."
             ctx["reprompt"] = ""
+        asked = time.perf_counter()
         out = ctx["brain"].generate(prompt, STOP_SEQUENCES)
+        usage = out.usage or {}
+        state.timings["turns"].append({
+            "turn": len(state.timings["turns"]) + 1, "brain_ms": _ms(asked),
+            **{key: usage.get(key) for key in _TOKEN_KEYS}, "tools": []})
         step = parse_step(out.text)
         state.transcript.append(step)
 
@@ -319,7 +341,12 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             ctx["reprompt"] = why
             ctx["pending_action"] = None
             return {"tick": state.iteration}
+        fetched = time.perf_counter()
         resolved = resolve(req, state)
+        state.timings["turns"][-1]["tools"].append({
+            "kind": req.kind, "subject": req.subject, "focus": req.focus, "ms": _ms(fetched),
+            "status": (resolved.unavailable.reason if resolved.unavailable is not None
+                       else "metadata_only" if resolved.metadata_only else "ok")})
         obs_id = f"ev_{len(state.observations) + 1}"
         if resolved.unavailable is not None:
             # Retrieval failed loudly: show the brain the explicit unavailable
@@ -493,5 +520,10 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
     g.add_edge("finalize", END)
     app = g.compile()
 
-    app.invoke({"tick": 0}, {"recursion_limit": 50})
+    started = time.perf_counter()
+    state.timings = {"turns": []}
+    try:
+        app.invoke({"tick": 0}, {"recursion_limit": 50})
+    finally:
+        _total_timings(state.timings, started)
     return state

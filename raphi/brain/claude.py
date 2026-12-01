@@ -25,6 +25,16 @@ def _timeout_s() -> float:
     return value if value > 0 else DEFAULT_TIMEOUT_S
 
 
+def _usage(msg) -> dict | None:
+    u = getattr(msg, "usage", None)
+    if u is None:
+        return None
+    return {"input_tokens": int(getattr(u, "input_tokens", 0) or 0),
+            "output_tokens": int(getattr(u, "output_tokens", 0) or 0),
+            "cache_read_tokens": int(getattr(u, "cache_read_input_tokens", 0) or 0),
+            "cache_write_tokens": int(getattr(u, "cache_creation_input_tokens", 0) or 0)}
+
+
 class ClaudeBrain:
     def __init__(self, model: str = "claude-opus-4-8",
                  descriptor: str = "anthropic/claude-opus-4-8"):
@@ -52,6 +62,6 @@ class ClaudeBrain:
             text = "".join(getattr(block, "text", "") for block in msg.content)
             reason = "stop_sequence" if msg.stop_reason == "stop_sequence" else (
                 "max_tokens" if msg.stop_reason == "max_tokens" else "end")
-            return BrainOutput(text=text, stop_reason=reason)
+            return BrainOutput(text=text, stop_reason=reason, usage=_usage(msg))
         except Exception as exc:   # no anthropic.* type escapes the boundary
             raise BrainError(str(exc)) from exc

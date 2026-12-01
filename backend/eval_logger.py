@@ -61,6 +61,8 @@ def build_run_record(**kwargs) -> dict:
         "quality": dict(kwargs.get("quality", {})),
         "trajectory": list(kwargs.get("trajectory", [])),
         "brain_descriptor": kwargs.get("brain_descriptor", ""),
+        "timings": dict(kwargs.get("timings", {})),
+        "outcome": dict(kwargs.get("outcome", {})),
     }
     return record
 

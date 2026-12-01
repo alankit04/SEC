@@ -13,6 +13,9 @@ from typing import Protocol, runtime_checkable
 class BrainOutput:
     text: str
     stop_reason: str   # "stop_sequence" | "max_tokens" | "end"
+    # Plain numbers when the backend reports them: input_tokens, output_tokens,
+    # cache_read_tokens, cache_write_tokens.
+    usage: dict | None = None
 
 
 class BrainError(Exception):

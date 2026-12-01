@@ -189,6 +189,8 @@ class WorkflowState:
     citation_freshness_status: dict = field(default_factory=dict)
     final_answer: str = ""
     outcome: dict = field(default_factory=dict)
+    # Per-turn brain time and tokens, per-call tool time, and totals (milliseconds).
+    timings: dict = field(default_factory=dict)
     errors: List[dict] = field(default_factory=list)
     # ── ReAct brain reasoning state ──
     need: str = ""

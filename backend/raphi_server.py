@@ -4573,7 +4573,7 @@ def _resolve_react_tickers(query: str, user_ctx: dict) -> list[str]:
 
 
 @api.post("/agentic/query")
-async def agentic_query(req: AgenticQueryRequest):
+async def agentic_query(req: AgenticQueryRequest, request: Request):
     from backend.security import sanitize_user_input
     from backend.input_guardrail import classify_input_bucket
 
@@ -4663,7 +4663,25 @@ async def agentic_query(req: AgenticQueryRequest):
     # (overconfidence softening, memo-schema repair, unverified-ticker flagging)
     # before it reaches the client, and surface the report.
     data = _apply_agentic_output_guardrail(state)
+    _log_agentic_run(state, request)
     return data
+
+
+def _log_agentic_run(state, request: Request) -> None:
+    """Record the run (answer, reasoning, timings). Never costs the user the answer."""
+    try:
+        from raphi.orchestrators.trajectory import serialize_trajectory
+        _, _, user_scope = _request_identity_scope(request)
+        log_eval_run(build_run_record(
+            run_id=state.run_id, prompt=state.user_query, final_response=state.final_answer,
+            ticker=(state.validated_tickers or [""])[0], allowed_tickers=state.validated_tickers,
+            user_id=user_scope, user_role=_request_role(request),
+            model_path="agentic", provider_path=state.brain_descriptor,
+            latency_ms=state.timings.get("total_ms", 0), timings=state.timings,
+            outcome=state.outcome, trajectory=serialize_trajectory(state),
+            brain_descriptor=state.brain_descriptor))
+    except Exception as exc:
+        logger.warning("agentic run record not written: %r", exc)
 
 
 def _agentic_allowed_tickers(state) -> set:

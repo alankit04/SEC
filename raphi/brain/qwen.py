@@ -233,7 +233,12 @@ class QwenBrain:
             reason = "max_tokens"
         else:
             reason = "end"
-        return BrainOutput(text=text, stop_reason=reason)
+        report = None
+        if self.last_usage:
+            report = {"input_tokens": self.last_usage["prompt_tokens"] or 0,
+                      "output_tokens": self.last_usage["completion_tokens"] or 0,
+                      "cache_read_tokens": 0, "cache_write_tokens": 0}
+        return BrainOutput(text=text, stop_reason=reason, usage=report)
 
 
 def main(argv: list[str] | None = None) -> int:
