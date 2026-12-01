@@ -18,6 +18,7 @@ from langgraph.graph import StateGraph, END
 
 from raphi.orchestrators.state import Hypothesis, WorkflowState
 from raphi.orchestrators.prompt_assembler import build_prompt, STOP_SEQUENCES
+from raphi.orchestrators.answer_text import weighed_answer
 from raphi.orchestrators.transcript_parser import parse_step
 from raphi.orchestrators.grounding import (
     validate_elimination, validate_answer, grounding_set,
@@ -265,7 +266,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 ctx["reprompt"] = why
                 rejected = True
                 continue
-            staged_updates.append((hypothesis, new_status, upd["observation_id"]))
+            staged_updates.append((hypothesis, new_status, upd["observation_id"], upd.get("span", "")))
             staged_update_lines.append(
                 f'{hyp_id} [{new_status}] obs={upd["observation_id"]} span="{upd.get("span", "")}"')
 
@@ -291,8 +292,10 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             if step.need:
                 state.need = step.need
             state.hypotheses.extend(staged_hypotheses.values())
-            for hypothesis, new_status, observation_id in staged_updates:
+            for hypothesis, new_status, observation_id, span in staged_updates:
                 hypothesis.transition_to(new_status, observation_id)
+                state.grounding_spans.setdefault(hypothesis.id, {}).setdefault(
+                    new_status, {})[observation_id] = span
 
         # A rejected state change invalidates the rest of the step: do not honor an
         # action or answer emitted in the same breath — force a re-prompt instead.
@@ -417,6 +420,16 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             record_outcome("CONCLUDED", "weighed", ctx["final_answer"],
                            concluded=h, basis="weighed")
 
+        def conclude_mixed(supported) -> None:
+            # Free-form questions: several explanations still stand, at least one with
+            # grounded support. Say what is supported and what is not, rather than
+            # nothing. No verdict: the evidence did not settle it.
+            cited = {obs for h in supported for obs in h.supporting_ev}
+            state.final_answer = weighed_answer(state, size_unknown=lacks_required_anchor(cited))
+            state.add_uncertainty_flag("weighed_verdict")
+            basis = "weighed" if len(supported) == 1 else "weighed_mixed"
+            record_outcome("CONCLUDED", basis, ctx["final_answer"], basis=basis)
+
         def synthesized_lone_survivor_conclusion() -> str:
             # This helper is called only for the one-survivor, at-least-one-
             # elimination path below.
@@ -497,6 +510,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 mark_uncertain("no_quantitative_anchor")
             else:
                 conclude_weighed(supported, rivals)
+        elif not state.fixed_hypotheses and any(h.status == "strengthened" for h in survivors):
+            conclude_mixed([h for h in survivors if h.status == "strengthened"])
         else:
             reason = "iteration_cap" if state.iteration >= ITERATION_CAP else "multiple_open"
             mark_uncertain(reason)

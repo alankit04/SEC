@@ -116,15 +116,16 @@ def test_a_weighed_materiality_verdict_still_needs_a_number(monkeypatch):
     assert state.outcome["verdict"] is None
 
 
-def test_no_weighed_verdict_without_fixed_answer_hypotheses(monkeypatch):
+def test_free_form_questions_never_get_a_scored_verdict(monkeypatch):
     _tools(monkeypatch)
     own = ("Need: decide\nHypotheses:\nH1 concentrated [status: open]\nH2 diversified [status: open]\n"
            + "Thought: x\nAction: financial_fundamentals\n"
              "Action Input: subject=AAPL; focus=scale; discriminates=H1,H2\n")
     out = [own, SUPPORT_H2_WITH_NUMBERS + "Answer: H2.\nCites: ev_1\n"]
     state = run_react_loop(QUERY, brain=ScriptedBrain(outputs=out), user_context=_ctx(fixed=False))
-    assert state.outcome["status"] == "UNCERTAIN"
-    assert state.outcome["basis"] is None
+    # A free-form question still gets a weighed answer, but never a scored verdict.
+    assert state.outcome["status"] == "CONCLUDED"
+    assert state.outcome["verdict"] is None
 
 
 def test_a_verdict_by_elimination_is_labelled_as_such(monkeypatch):
