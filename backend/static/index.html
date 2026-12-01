@@ -527,6 +527,7 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 .hyp-eliminated .hyp-claim { color: var(--text-3); text-decoration: line-through; }
 .hyp-eliminated .hyp-status { color: var(--text-3); }
 .response-body .agentic-observations { margin-top: var(--sp-6); }
+.response-body .agentic-reasoning .agentic-hypotheses, .response-body .agentic-evidence { margin-top: var(--sp-4); }
 .agentic-observations > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; list-style: none; font-size: var(--fs-13); font-weight: 600; border-bottom: 1px solid var(--text-3); }
 .agentic-observations > summary::-webkit-details-marker { display: none; }
 .agentic-observations > summary::before { content: '+'; width: 12px; font-family: var(--font-mono); color: var(--text-3); }
@@ -3429,10 +3430,12 @@ function renderAgenticResult(data) {
   const parts = [];
 
   if (status === 'UNCERTAIN') {
-    const reason = text(outcome.reason);
-    parts.push(`<div class="msg-uncertain" role="alert"><strong>UNCERTAIN</strong>${reason ? ` · ${escapeHtml(reason)}` : ''}<span class="msg-uncertain-note">RAPHI did not reach a single supported conclusion. Treat the answer below as provisional and check the open hypotheses and evidence.</span></div>`);
+    parts.push(`<div class="msg-uncertain" role="alert"><strong>Not settled</strong><span class="msg-uncertain-note">The evidence found does not support a conclusion.</span></div>`);
   } else if (status === 'CONCLUDED') {
-    parts.push(`<div class="msg-status-label">CONCLUDED</div>`);
+    const basis = text(outcome.basis);
+    const label = basis === 'weighed_mixed' ? 'Weighed: evidence is mixed'
+      : basis === 'weighed' ? 'Weighed: alternatives not ruled out' : 'CONCLUDED';
+    parts.push(`<div class="msg-status-label">${label}</div>`);
   }
 
   parts.push(renderProfessionalResponse(answer));
@@ -3454,6 +3457,7 @@ function renderAgenticResult(data) {
     parts.push(`<div class="agentic-hypotheses agentic-sources"><div class="agentic-section-title">Sources</div><ul>${sourceItems.join('')}</ul></div>`);
   }
 
+  const reasoning = [];
   if (hypotheses.length) {
     const items = hypotheses.map(h => {
       const hyp = (h && typeof h === 'object') ? h : {};
@@ -3461,7 +3465,7 @@ function renderAgenticResult(data) {
       const statusClass = 'hyp-' + statusText.toLowerCase().replace(/[^a-z]/g, '');
       return `<li class="${statusClass}"><code>${escapeHtml(text(hyp.id))}</code> <span class="hyp-claim">${escapeHtml(text(hyp.claim))}</span> <span class="hyp-status">${escapeHtml(statusText)}</span></li>`;
     }).join('');
-    parts.push(`<div class="agentic-hypotheses"><div class="agentic-section-title">Hypotheses (${hypotheses.length})</div><ul>${items}</ul></div>`);
+    reasoning.push(`<div class="agentic-hypotheses"><div class="agentic-section-title">Hypotheses (${hypotheses.length})</div><ul>${items}</ul></div>`);
   }
 
   const observations = (d.observations && typeof d.observations === 'object' && !Array.isArray(d.observations)) ? d.observations : null;
@@ -3472,7 +3476,7 @@ function renderAgenticResult(data) {
       const clipped = raw.length > 600 ? `${raw.slice(0, 600)}…` : raw;
       return `<li><code>${escapeHtml(key)}</code> ${escapeHtml(clipped)}</li>`;
     }).join('');
-    parts.push(`<details class="agentic-observations"><summary>Evidence (${obsKeys.length})</summary><ul>${items}</ul></details>`);
+    reasoning.push(`<div class="agentic-evidence"><div class="agentic-section-title">Evidence (${obsKeys.length})</div><ul>${items}</ul></div>`);
   }
 
   const meta = [];
@@ -3480,7 +3484,10 @@ function renderAgenticResult(data) {
   if (d.iteration != null && text(d.iteration)) meta.push(`iteration ${escapeHtml(text(d.iteration))}`);
   if (d.brain_descriptor != null && text(d.brain_descriptor)) meta.push(`brain ${escapeHtml(text(d.brain_descriptor))}`);
   if (meta.length) {
-    parts.push(`<div class="small agentic-meta">${meta.join(' · ')}</div>`);
+    reasoning.push(`<div class="small agentic-meta">${meta.join(' · ')}</div>`);
+  }
+  if (reasoning.length) {
+    parts.push(`<details class="agentic-observations agentic-reasoning"><summary>How RAPHI reasoned</summary>${reasoning.join('')}</details>`);
   }
 
   const guardrail = (d.output_guardrail && typeof d.output_guardrail === 'object') ? d.output_guardrail : null;

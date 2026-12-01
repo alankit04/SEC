@@ -4630,9 +4630,8 @@ async def agentic_query(req: AgenticQueryRequest, request: Request):
                 entities=[],
                 tickers=[],
                 final_answer=(
-                    "UNCERTAIN (no_valid_ticker): I couldn't identify a company in your "
-                    "question. Please name the company or its stock ticker you want me "
-                    "to research."
+                    "I couldn't identify a listed company in your question, so please name "
+                    "the company or its stock ticker."
                 ),
             )
             state.add_uncertainty_flag("uncertain:no_valid_ticker")

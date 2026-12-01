@@ -73,3 +73,74 @@ def weighed_answer(state, *, size_unknown: bool) -> str:
     if ruled_out:
         parts.append("Ruled out:\n\n" + _points(state, ruled_out))
     return "\n\n".join(parts)
+
+
+_KIND_WORDS = {"filing_disclosure": "a company filing", "financial_fundamentals": "company financials",
+               "market_state": "market data", "material_events": "recent filing records",
+               "portfolio_context": "your portfolio"}
+
+_MISSING = {
+    "no_quantitative_anchor": "found no figure that shows how large the risk is",
+    "no_survivors": "every explanation I considered was contradicted",
+    "no_grounded_elimination": "nothing in it confirms the one explanation I considered or rules it out",
+    "answer_cites_non_discriminating_evidence": "it does not support the conclusion I drafted",
+}
+_DEFAULT_MISSING = "nothing in it clearly supports or rules out an answer"
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _clause(claim: str) -> str:
+    """A claim used inside a sentence: one line, no sentence-ending marks of its own."""
+    text = re.sub(r"(?<=\w)[.!?]+(?=\s|$)", ";", " ".join((claim or "").split()))
+    return text.rstrip(" ;.!?")
+
+
+def uncertain_answer(state, reason: str) -> str:
+    """One plain sentence: what was read, and what is missing."""
+    subject = _join(list(state.validated_tickers)) if state.validated_tickers else "this question"
+    read, failed = [], []
+    for obs_id, status in state.evidence_status.items():
+        if status.get("status") == "ok":
+            sources = state.evidence_sources.get(obs_id) or []
+            label = sources[0]["label"] if sources else _KIND_WORDS.get(status.get("kind"), "evidence")
+            if label not in read:
+                read.append(label)
+        elif status.get("status") == "unavailable":
+            word = _KIND_WORDS.get(status.get("kind"), "evidence")
+            if word not in failed:
+                failed.append(word)
+    if not read:
+        what = f"could not retrieve {_join(failed)}" if failed else "gathered no usable evidence"
+        return f"I {what} for {subject}, so I can't answer this yet."
+    sentence = f"I read {_join(read[:3])}, but {_MISSING.get(reason, _DEFAULT_MISSING)}"
+    ruled_out = [h for h in state.hypotheses if h.status == "eliminated"]
+    if ruled_out and reason != "no_survivors":
+        sentence += f" (ruled out so far: “{_clause(ruled_out[0].claim)}”)"
+    return sentence + "."
+
+
+def without_hypothesis_ids(text: str, hypotheses) -> str:
+    """The brain may write "H1"; the reader sees the claim it stands for."""
+    claims = {h.id.upper(): _clause(h.claim) for h in hypotheses}
+    return re.sub(r"(?<!\w)H\d+(?!\w)",
+                  lambda m: f"“{claims[m.group(0).upper()]}”" if m.group(0).upper() in claims else m.group(0),
+                  text or "", flags=re.IGNORECASE)
+
+
+def lone_survivor_answer(state) -> str:
+    survivor = next(h for h in state.hypotheses if h.status != "eliminated")
+    eliminated = [h for h in state.hypotheses if h.status == "eliminated"]
+    cites = sorted({e for h in eliminated for e in h.contradicting_ev})
+    ruled_out = "; ".join(f"“{_clause(h.claim)}” (contradicted by {', '.join(h.contradicting_ev)})"
+                          for h in eliminated)
+    return (f"Conclusion: {survivor.claim}" + (f" [cites: {', '.join(cites)}]" if cites else "")
+            + f"\nThe competing explanations were ruled out on cited evidence: {ruled_out}.")
+
+
+def fixed_weighed_answer(chosen, rivals) -> str:
+    return (f"Weighed conclusion (no answer was ruled out): {chosen.claim} "
+            f"[supported by: {', '.join(chosen.supporting_ev)}]. "
+            + " ".join(f"“{_clause(r.claim)}” has no grounded support." for r in rivals))

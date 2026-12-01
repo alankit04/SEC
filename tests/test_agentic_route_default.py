@@ -128,7 +128,7 @@ def test_no_valid_ticker_never_calls_the_brain(monkeypatch):
     assert data["outcome"]["survivors"] == []
     assert data["outcome"]["eliminated"] == []
     assert data["outcome"]["withheld_answer"] is None
-    assert data["final_answer"].startswith("UNCERTAIN")
+    assert "UNCERTAIN" not in data["final_answer"] and data["final_answer"].endswith(".")
     assert "ticker" in data["final_answer"].lower()
     assert "output_guardrail" in data
 
@@ -150,7 +150,7 @@ def test_uncertain_run_exposes_outcome_and_prefix(react_default, monkeypatch):
     data = resp.json()
     assert data["outcome"]["status"] == "UNCERTAIN"
     assert data["outcome"]["reason"] == "multiple_open"
-    assert data["final_answer"].startswith("UNCERTAIN")
+    assert "UNCERTAIN" not in data["final_answer"] and data["final_answer"].endswith(".")
 
 
 # ── Legacy chat agentic attempt is behind a deprecated flag ─────────────

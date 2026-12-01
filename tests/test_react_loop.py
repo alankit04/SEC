@@ -66,7 +66,7 @@ def test_non_termination_hits_cap(monkeypatch):
     brain = ScriptedBrain(outputs=[SETUP] + [forever] * 20)
     state = run_react_loop("q", brain=brain, user_context=_ctx())
     assert state.iteration >= ITERATION_CAP
-    assert "could not conclude" in state.final_answer.lower()
+    assert state.outcome["status"] == "UNCERTAIN"
 
 
 def test_restatement_with_paraphrased_claim_is_ignored(monkeypatch):
@@ -84,7 +84,7 @@ def test_restatement_with_paraphrased_claim_is_ignored(monkeypatch):
     h1 = next(h for h in state.hypotheses if h.id == "H1")
     assert h1.claim == "concentrated single-source exposure"
     assert not state.rejections
-    assert state.final_answer.startswith("UNCERTAIN (multiple_open):")
+    assert state.outcome["reason"] == "multiple_open" and "UNCERTAIN" not in state.final_answer
 
 
 def test_restatement_with_different_status_is_ignored(monkeypatch):
@@ -146,7 +146,7 @@ def test_single_survivor_with_grounded_elimination_releases_valid_answer(monkeyp
     state = run_react_loop("q", brain=ScriptedBrain(outputs=[SETUP, eliminate_h2]),
                            user_context=_ctx())
 
-    assert state.final_answer == "H1 is the remaining explanation."
+    assert state.final_answer.endswith("is the remaining explanation.") and "H1" not in state.final_answer
     assert state.outcome == {
         "status": "CONCLUDED",
         "reason": "single_survivor",
@@ -175,7 +175,7 @@ def test_no_survivors_withholds_brain_answer(monkeypatch):
     assert state.outcome["status"] == "UNCERTAIN"
     assert state.outcome["reason"] == "no_survivors"
     assert state.outcome["withheld_answer"] == "Both are eliminated, so buy AAPL."
-    assert state.final_answer.startswith("UNCERTAIN (no_survivors):")
+    assert state.outcome["reason"] == "no_survivors" and "UNCERTAIN" not in state.final_answer
     assert "Both are eliminated, so buy AAPL." not in state.final_answer
 
 
@@ -193,7 +193,7 @@ def test_multiple_open_hypotheses_withhold_confident_answer(monkeypatch):
     assert state.outcome["status"] == "UNCERTAIN"
     assert state.outcome["reason"] == "multiple_open"
     assert state.outcome["withheld_answer"] == "AAPL definitely has material supplier risk."
-    assert state.final_answer.startswith("UNCERTAIN (multiple_open):")
+    assert state.outcome["reason"] == "multiple_open" and "UNCERTAIN" not in state.final_answer
     assert "AAPL definitely has material supplier risk." not in state.final_answer
 
 
@@ -209,7 +209,7 @@ def test_iteration_cap_with_multiple_open_hypotheses_is_uncertain(monkeypatch):
     assert state.iteration == ITERATION_CAP
     assert state.outcome["status"] == "UNCERTAIN"
     assert state.outcome["reason"] == "iteration_cap"
-    assert state.final_answer.startswith("UNCERTAIN (iteration_cap):")
+    assert state.outcome["reason"] == "iteration_cap" and "UNCERTAIN" not in state.final_answer
 
 
 def test_lone_survivor_at_iteration_cap_is_concluded(monkeypatch):
@@ -244,7 +244,7 @@ def test_lone_survivor_without_elimination_withholds_answer():
     assert state.outcome["status"] == "UNCERTAIN"
     assert state.outcome["reason"] == "no_grounded_elimination"
     assert state.outcome["withheld_answer"] == "H1 is certainly true."
-    assert state.final_answer.startswith("UNCERTAIN (no_grounded_elimination):")
+    assert state.outcome["reason"] == "no_grounded_elimination" and "UNCERTAIN" not in state.final_answer
     assert "H1 is certainly true." not in state.final_answer
 
 

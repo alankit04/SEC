@@ -188,8 +188,8 @@ def test_uncertain_banner_and_hypotheses(render_js, tmp_path):
     html = _render(render_js, _uncertain_payload(), tmp_path)
     assert 'role="alert"' in html
     assert "msg-uncertain" in html
-    assert "UNCERTAIN" in html
-    assert "iteration_cap" in html
+    assert "Not settled" in html
+    assert "iteration_cap" not in html
     for hid, status in (("H1", "ACTIVE"), ("H2", "ELIMINATED")):
         assert hid in html
         assert status in html
@@ -204,7 +204,7 @@ def test_uncertain_banner_present_with_empty_answer(render_js, tmp_path):
     html = _render(render_js, _uncertain_payload(final_answer=""), tmp_path)
     assert 'role="alert"' in html
     assert "msg-uncertain" in html
-    assert "UNCERTAIN" in html
+    assert "Not settled" in html
 
 
 def test_concluded_label(render_js, tmp_path):
@@ -286,3 +286,24 @@ def test_source_labels_and_urls_are_escaped(render_js, tmp_path):
     p["evidence_sources"]["ev_1"][0]["label"] = XSS_IMG
     html = _render(render_js, p, tmp_path)
     assert XSS_IMG not in html and '"onmouseover="' not in html
+
+
+def test_reasoning_is_collapsed_and_the_answer_comes_first(render_js, tmp_path):
+    html = _render(render_js, _sourced_payload(), tmp_path)
+    head, _, reasoning = html.partition('<details class="agentic-observations agentic-reasoning">')
+    assert "How RAPHI reasoned" in reasoning and "<details" not in head and " open>" not in html
+    assert "The evidence is inconclusive." in head and "DUK 10-K filed" in head
+    for hidden in ("Revenue decline is material", "10-K risk factor text", "run-123"):
+        assert hidden in reasoning and hidden not in head
+
+
+def test_the_uncertain_banner_never_shows_an_internal_reason(render_js, tmp_path):
+    html = _render(render_js, _uncertain_payload(), tmp_path)
+    assert "iteration_cap" not in html and "Not settled" in html
+
+
+def test_a_weighed_answer_is_not_labelled_as_settled(render_js, tmp_path):
+    p = _uncertain_payload("The evidence supports more than one point.")
+    p["outcome"] = {"status": "CONCLUDED", "reason": "weighed_mixed", "basis": "weighed_mixed"}
+    html = _render(render_js, p, tmp_path)
+    assert "Weighed: evidence is mixed" in html and ">CONCLUDED<" not in html and "weighed_mixed" not in html

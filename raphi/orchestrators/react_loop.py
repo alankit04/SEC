@@ -18,7 +18,10 @@ from langgraph.graph import StateGraph, END
 
 from raphi.orchestrators.state import Hypothesis, WorkflowState
 from raphi.orchestrators.prompt_assembler import build_prompt, STOP_SEQUENCES
-from raphi.orchestrators.answer_text import weighed_answer
+from raphi.orchestrators.answer_text import (
+    fixed_weighed_answer, lone_survivor_answer, uncertain_answer, weighed_answer,
+    without_hypothesis_ids,
+)
 from raphi.orchestrators.transcript_parser import parse_step
 from raphi.orchestrators.grounding import (
     validate_elimination, validate_answer, grounding_set,
@@ -403,7 +406,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             }
 
         def conclude(answer: str, withheld_answer: str | None = None) -> None:
-            state.final_answer = answer
+            state.final_answer = without_hypothesis_ids(answer, state.hypotheses)
             record_outcome("CONCLUDED", "single_survivor", withheld_answer,
                            concluded=survivors[0], basis="eliminated")
 
@@ -411,11 +414,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             # Fixed answer hypotheses only: a forward-looking question cannot be
             # settled by ruling an answer out, so the one answer with grounded
             # support wins, labelled as weighed rather than proven.
-            support = ", ".join(h.supporting_ev)
-            state.final_answer = (
-                f"Weighed conclusion (no answer was ruled out): {h.claim} "
-                f"[supported by: {support}]. "
-                + " ".join(f"{r.claim!r} has no grounded support." for r in rivals))
+            state.final_answer = fixed_weighed_answer(h, rivals)
             state.add_uncertainty_flag("weighed_verdict")
             record_outcome("CONCLUDED", "weighed", ctx["final_answer"],
                            concluded=h, basis="weighed")
@@ -430,20 +429,6 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             basis = "weighed" if len(supported) == 1 else "weighed_mixed"
             record_outcome("CONCLUDED", basis, ctx["final_answer"], basis=basis)
 
-        def synthesized_lone_survivor_conclusion() -> str:
-            # This helper is called only for the one-survivor, at-least-one-
-            # elimination path below.
-            h = survivors[0]
-            cites = sorted({e for el in eliminated for e in el.contradicting_ev})
-            ruled_out = "; ".join(
-                f"{el.claim!r} (contradicted by {', '.join(el.contradicting_ev)})"
-                for el in eliminated)
-            return (
-                f"Conclusion: {h.claim}"
-                + (f" [cites: {', '.join(cites)}]" if cites else "")
-                + f"\nThe competing explanations were eliminated on cited evidence: {ruled_out}."
-            )
-
         def answer_references_survivor(answer: str) -> bool:
             h = survivors[0]
             if re.search(rf"(?<!\w){re.escape(h.id)}(?!\w)", answer, re.IGNORECASE):
@@ -452,14 +437,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             normalized_claim = " ".join(h.claim.split()).casefold()
             return normalized_claim in normalized_answer
 
-        def mark_uncertain(reason: str, *, unsupported_answer: bool = False) -> None:
-            state.final_answer = (
-                f"UNCERTAIN ({reason}): I could not conclude with the available evidence. "
-                f"Remaining open: {[h.claim for h in survivors]}. "
-                f"Eliminated: {[h.claim for h in eliminated]}."
-            )
-            if unsupported_answer:
-                state.final_answer += "\n\n[unsupported: answer cited non-discriminating evidence]"
+        def mark_uncertain(reason: str) -> None:
+            state.final_answer = uncertain_answer(state, reason)
             state.add_uncertainty_flag(f"uncertain:{reason}")
             record_outcome("UNCERTAIN", reason, ctx["final_answer"])
 
@@ -489,16 +468,15 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                         conclude(ctx["final_answer"])
                     else:
                         state.add_uncertainty_flag("answer_rewritten_to_survivor")
-                        conclude(synthesized_lone_survivor_conclusion(),
+                        conclude(lone_survivor_answer(state),
                                  ctx["final_answer"])
                 else:
                     state.add_uncertainty_flag("answer_unsupported_citations")
-                    mark_uncertain("answer_cites_non_discriminating_evidence",
-                                   unsupported_answer=True)
+                    mark_uncertain("answer_cites_non_discriminating_evidence")
             elif lacks_required_anchor(grounding_set(state)):
                 mark_uncertain("no_quantitative_anchor")
             else:
-                conclude(synthesized_lone_survivor_conclusion())
+                conclude(lone_survivor_answer(state))
         elif not survivors:
             mark_uncertain("no_survivors")
         elif len(survivors) == 1:
