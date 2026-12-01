@@ -69,3 +69,46 @@ One more Duke run ($0.21, 8 calls) happened on an interim server restart. I didn
 **Guess:** debt figures and a 400-day filing window would help most. Step 4 (fixed answers) would reduce `multiple_open`, but wouldn't make the evidence better.
 
 **Also seen:** the Ask route runs its loop inside an async handler, so it likely blocks other requests while an answer is being prepared (read, not measured).
+
+---
+
+# Results: letters A to D
+
+30 Nov 2026. One commit per letter, plus a small C follow-up: `4587ba8` A, `e2b49a3` B, `d9fb27b` and `41e2fac` C, `bb898ff` D. **907 tests pass.** Spend: $0.37 of $1.
+
+## Duke Energy question with Claude, before and after
+
+One run each, so treat differences as indicative.
+
+| | Before (A) | After (D) |
+|---|---|---|
+| Total time | 71.1 s | 55.2 s |
+| First visible update | none until the answer, 71.1 s | 0.25 s (first finding 9.7 s) |
+| Cost | $0.236 | $0.138 |
+| Claude time | 64.9 s (92%) | 51.4 s (93%) |
+| Time waiting on tools | 5.8 s | 3.6 s |
+| Claude turns | 8 | 7 |
+| Input tokens: full price / cached read / cache write | 24,457 / 0 / 0 | 2,293 / 18,151 / 4,807 |
+| Output tokens | 4,528 | 3,491 |
+| Outcome | UNCERTAIN | Weighed answer |
+
+## Breakdown before (A)
+
+| Turn | Claude ms | Input | Output | Tool | Tool ms |
+|---|---|---|---|---|---|
+| 1 | 6,360 | 768 | 377 | filing_disclosure | 1,824 |
+| 2 | 5,121 | 1,658 | 390 | financial_fundamentals | 862 |
+| 3 | 8,252 | 1,972 | 576 | material_events (no text) | 490 |
+| 4 | 9,293 | 2,533 | 657 | filing_disclosure | 703 |
+| 5 | 7,042 | 3,379 | 498 | material_events (no text) | 24 |
+| 6 | 9,521 | 3,938 | 679 | filing_disclosure | 1,305 |
+| 7 | 6,457 | 4,941 | 441 | market_state | 621 |
+| 8 | 12,866 | 5,268 | 910 | none | 0 |
+
+## Scope notes
+
+- B applies to free-form questions. Fixed-answer runs (training, exam) keep their rules and prompts, so scores stay comparable.
+- B leaves the single-survivor rules alone: a lone explanation without support, or with a bad citation, is still UNCERTAIN.
+- Quotes are verified to exist, not to support the claim. The Duke answer calls the risks "boilerplate" citing net income and beta, and rules out an event-driven risk using an impairment line. **The wording is better; the judgement is not.**
+- Remaining time is almost all Claude writing (about 500 tokens a turn). Shorter replies or fewer turns would cut it; faster tools would not.
+- Other users' requests are no longer blocked while an answer is prepared (tested). If the reader leaves, the run stops before the next Claude call.
