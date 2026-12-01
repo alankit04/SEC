@@ -2,7 +2,6 @@
 portfolio_manager.py  —  Portfolio with real-time P&L and historical VaR.
 """
 
-import json
 import math
 import re
 import time
@@ -14,8 +13,10 @@ import yfinance as yf
 
 try:
     from paths import PORTFOLIO_FILE
+    from user_data_store import load_json, path_lock, save_json
 except ImportError:  # pragma: no cover - package import path
     from backend.paths import PORTFOLIO_FILE
+    from backend.user_data_store import load_json, path_lock, save_json
 
 
 def _safe_float(v) -> "float | None":
@@ -30,18 +31,14 @@ TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.-]{0,9}$")
 
 
 def _load(portfolio_file: Path | None = None) -> dict:
+    """Missing file -> empty portfolio; corrupt file -> CorruptStoreError (never reset)."""
     path = Path(portfolio_file or PORTFOLIO_FILE)
-    if path.exists():
-        with open(path) as f:
-            return json.load(f)
-    return {"positions": []}
+    return load_json(path, {"positions": []})
 
 
 def _save(data: dict, portfolio_file: Path | None = None):
     path = Path(portfolio_file or PORTFOLIO_FILE)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(data, f, indent=2)
+    save_json(path, data)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -242,15 +239,17 @@ class PortfolioManager:
 
     # ------------------------------------------------------------------
     def update_positions(self, positions: list, portfolio_file: Path | None = None):
-        data = _load(portfolio_file)
+        path = Path(portfolio_file or PORTFOLIO_FILE)
         clean = []
         for pos in positions:
             ticker = str(pos.get("ticker", "")).strip().upper()
             if not TICKER_RE.match(ticker):
                 continue
             clean.append({**pos, "ticker": ticker})
-        data["positions"] = clean
-        _save(data, portfolio_file)
+        with path_lock(path):
+            data = _load(path)
+            data["positions"] = clean
+            _save(data, path)
 
     def get_positions(self, portfolio_file: Path | None = None) -> list:
         return _load(portfolio_file).get("positions", [])

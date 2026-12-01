@@ -80,6 +80,18 @@ def _query(ticker: str, as_of: str) -> str:
             f"over the next 12 months?")
 
 
+def answer_hypotheses(ticker: str, as_of: str) -> list[dict]:
+    """The two possible answers to the instance question, as fixed hypotheses for
+    the reasoning loop. Labels match ground_truth labels, so a concluded run's
+    verdict is directly comparable with the real outcome."""
+    return [
+        {"id": "H1", "label": "MATERIAL",
+         "claim": f"{ticker} faces a material downside risk over the next 12 months"},
+        {"id": "H2", "label": "NOT_MATERIAL",
+         "claim": f"{ticker} does not face a material downside risk over the next 12 months"},
+    ]
+
+
 def build_instances(tickers, *, as_of_dates=AS_OF_DATES) -> list[BrainInstance]:
     return [
         BrainInstance(ticker=t, as_of_date=d, query=_query(t, d))

@@ -9,6 +9,7 @@ LOOP_MODULES = [
     "raphi.orchestrators.evidence_resolver",
     "raphi.orchestrators.cp4_tool_gate",
     "raphi.brain.factory",
+    "raphi.brain.qwen",
 ]
 
 

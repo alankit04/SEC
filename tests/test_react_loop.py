@@ -153,6 +153,8 @@ def test_single_survivor_with_grounded_elimination_releases_valid_answer(monkeyp
         "survivors": ["H1"],
         "eliminated": ["H2"],
         "withheld_answer": None,
+        "verdict": None,            # no run-supplied answer hypotheses, so no verdict label
+        "basis": "eliminated",      # concluded because the rival was ruled out
     }
 
 

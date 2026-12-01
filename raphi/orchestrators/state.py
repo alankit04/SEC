@@ -201,6 +201,14 @@ class WorkflowState:
     # "metadata_only" (filing records only, no filing text: never grounds a status change)
     evidence_status: dict = field(default_factory=dict)
     brain_descriptor: str = ""
+    # Point-in-time bound (YYYY-MM-DD) set by the run, never by the brain: when
+    # present, evidence is limited to what existed on or before this date.
+    as_of: Optional[str] = None
+    # Run-supplied answer hypotheses (e.g. MATERIAL / NOT_MATERIAL for a yes/no
+    # question): when set, the brain may not add its own, and a concluded run's
+    # verdict is the surviving hypothesis's label.
+    fixed_hypotheses: bool = False
+    hypothesis_labels: Dict[str, str] = field(default_factory=dict)
 
     def to_dict(self):
         for trace in self.tool_trace:

@@ -99,13 +99,17 @@ def call_tool(tool_name, **kwargs):
             from backend.edgar_live import get_recent_filings
             ticker = kwargs["ticker"]
             limit = kwargs.get("limit", 10)
+            as_of = kwargs.get("as_of")
             results = get_recent_filings(
                 ticker,
-                forms=["10-K", "10-Q", "8-K"],
-                days=180,
+                # Domestic (10-K/10-Q/8-K) and foreign private issuer (20-F/40-F/6-K) forms.
+                forms=kwargs.get("forms") or ["10-K", "10-Q", "8-K", "20-F", "40-F", "6-K"],
+                days=kwargs.get("days", 180),
                 limit=limit,
+                as_of=as_of,
             )
-            if results:
+            if results or as_of:
+                # A point-in-time query never falls back to an unbounded source.
                 return results
             from backend.sec_data import SECData
             return SECData(base_path=None).ticker_filings(ticker, limit=limit)
@@ -113,13 +117,22 @@ def call_tool(tool_name, **kwargs):
         elif tool_name == "edgar_live_summary":
             from backend.edgar_live import get_ticker_live_summary
             ticker = kwargs["ticker"]
-            result = get_ticker_live_summary(ticker, days=kwargs.get("days", 90))
+            result = get_ticker_live_summary(ticker, days=kwargs.get("days", 90),
+                                             as_of=kwargs.get("as_of"))
             if isinstance(result, dict):
                 result.setdefault("ticker", ticker)
                 result.setdefault("source_type", "sec")
                 result.setdefault("provider", "EDGAR live API")
                 result.setdefault("retrieved_at", _now_iso())
             return result
+
+        elif tool_name == "xbrl_fundamentals":
+            from backend import point_in_time
+            return point_in_time.fundamentals_as_of(kwargs["ticker"], kwargs["as_of"])
+
+        elif tool_name == "price_history":
+            from backend import point_in_time
+            return point_in_time.market_state_as_of(kwargs["ticker"], kwargs["as_of"])
 
         elif tool_name == "stock_detail":
             from backend.market_data import MarketData

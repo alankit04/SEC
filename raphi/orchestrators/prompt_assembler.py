@@ -50,6 +50,13 @@ def build_prompt(state) -> str:
     lines.append(f"\nUser query: {state.user_query}")
     if state.validated_tickers:
         lines.append(f"Validated tickers (valid subjects): {', '.join(state.validated_tickers)}")
+    if getattr(state, "fixed_hypotheses", False):
+        lines.append("The hypotheses below are fixed by the question: they are its possible "
+                     "answers. Do not add hypotheses; weigh specific mechanisms (products, "
+                     "regions, customers, debt, litigation, ...) in Thought and update only "
+                     "these. Eliminate one only with evidence that rules its claim out.")
+    if getattr(state, "as_of", None):
+        lines.append(f"Evidence is limited to information available on or before {state.as_of}.")
     if state.need:
         lines.append(f"\nNeed: {state.need}")
     if state.hypotheses:

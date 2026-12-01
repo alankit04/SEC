@@ -1,11 +1,28 @@
 """Concrete brain: Claude via the anthropic SDK. anthropic is imported INSIDE
 generate() so merely importing this module does not load the SDK. Every anthropic
-exception is re-raised as BrainError — no SDK type crosses the boundary."""
+exception is re-raised as BrainError — no SDK type crosses the boundary.
+
+Every call is bounded: the SDK default (10 minutes, retried twice) would let one
+stalled connection freeze the reasoning loop for ~30 minutes. A 120 s timeout with
+2 retries fails a dead connection fast and retries it; RAPHI_CLAUDE_TIMEOUT_S
+overrides the timeout."""
 from __future__ import annotations
 
 import os
 
 from raphi.brain.interface import BrainOutput, BrainError
+
+DEFAULT_TIMEOUT_S = 120.0
+DEFAULT_MAX_RETRIES = 2
+
+
+def _timeout_s() -> float:
+    raw = os.environ.get("RAPHI_CLAUDE_TIMEOUT_S", "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_TIMEOUT_S
+    except ValueError:
+        value = DEFAULT_TIMEOUT_S
+    return value if value > 0 else DEFAULT_TIMEOUT_S
 
 
 class ClaudeBrain:
@@ -18,7 +35,11 @@ class ClaudeBrain:
                  max_tokens: int = 1024, temperature: float = 0.0) -> BrainOutput:
         try:
             import anthropic
-            client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", ""))
+            client = anthropic.Anthropic(
+                api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
+                timeout=_timeout_s(),
+                max_retries=DEFAULT_MAX_RETRIES,
+            )
             # `temperature` is kept in the Brain interface for other backends, but
             # claude-opus-4-8 deprecates it — sending it returns a 400. So it is
             # intentionally not forwarded to the Anthropic API here.

@@ -11,6 +11,7 @@ All requests are rate-limited to ≤10 req/s per SEC EDGAR guidelines.
 
 from __future__ import annotations
 
+import html
 import re
 import time
 import json
@@ -136,6 +137,43 @@ def _cik_from_ticker(ticker: str) -> str | None:
 # Recent filings from company submissions
 # ---------------------------------------------------------------------------
 
+_COMPANY_FACTS_TTL = 6 * 60 * 60   # facts change only when a company files
+
+
+def get_company_facts(ticker: str, *, cik: str | None = None) -> dict | None:
+    """All XBRL facts a company has filed (data.sec.gov companyfacts). Every fact
+    carries its own `filed` date, which is what makes point-in-time reads possible."""
+    cache_key = f"companyfacts:{ticker.upper()}"
+    cached = _cached(cache_key, _COMPANY_FACTS_TTL)
+    if cached is not None:
+        return cached  # type: ignore[return-value]
+    resolved_cik = cik or _cik_from_ticker(ticker)
+    if not resolved_cik:
+        return None
+    data = _get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{resolved_cik}.json")
+    if isinstance(data, dict):
+        _store(cache_key, data)
+        return data
+    return None
+
+
+def _older_submission_pages(data: dict, start: str, end: str) -> list[dict]:
+    """EDGAR keeps only a company's newest filings in `filings.recent`; older ones
+    live in extra page files listed under `filings.files`, each with the date range
+    it covers. Fetch only the pages whose range overlaps [start, end]."""
+    pages = []
+    for entry in (data.get("filings") or {}).get("files") or []:
+        name = str(entry.get("name") or "")
+        page_from = str(entry.get("filingFrom") or "")
+        page_to = str(entry.get("filingTo") or "")
+        if not name or page_to < start or (page_from and page_from > end):
+            continue
+        page = _get(f"https://data.sec.gov/submissions/{name}")
+        if isinstance(page, dict):
+            pages.append(page)
+    return pages
+
+
 def get_recent_filings(
     ticker: str,
     *,
@@ -143,6 +181,7 @@ def get_recent_filings(
     forms: list[str] | None = None,
     days: int = 90,
     limit: int = 20,
+    as_of: str | None = None,
 ) -> list[dict]:
     """
     Return recent SEC filings for a ticker from EDGAR's submissions API.
@@ -151,14 +190,18 @@ def get_recent_filings(
         ticker: Stock ticker (e.g. "NVDA")
         cik: Optional pre-resolved CIK (10-digit padded). Resolved from ticker if not given.
         forms: List of form types to filter (e.g. ["10-Q", "8-K", "4"]). None = all.
-        days: Look back this many days from today.
+        days: Look back this many days from today (or from as_of when given).
         limit: Max filings to return.
+        as_of: Point-in-time bound (YYYY-MM-DD). When given, only filings filed on or
+            before this date and within `days` before it are returned, and the older
+            submission pages EDGAR keeps outside `filings.recent` are read when they
+            overlap that window. Results are newest first.
 
     Returns:
         List of filing dicts with keys: form, filed, accession, description, cik, ticker,
         sec_url, documents_url.
     """
-    cache_key = f"submissions:{ticker}:{','.join(forms or [])}:{days}"
+    cache_key = f"submissions:{ticker}:{','.join(forms or [])}:{days}:{as_of or ''}"
     cached = _cached(cache_key, _SUBMISSION_TTL)
     if cached is not None:
         return cached  # type: ignore[return-value]
@@ -176,20 +219,33 @@ def get_recent_filings(
     if not filings_data:
         return []
 
-    # Build aligned lists
-    form_list   = filings_data.get("form", [])
-    date_list   = filings_data.get("filingDate", [])
-    adsh_list   = filings_data.get("accessionNumber", [])
-    desc_list   = filings_data.get("primaryDocument", [])
-    report_list = filings_data.get("reportDate", [])
+    if as_of:
+        end = datetime.strptime(as_of, "%Y-%m-%d").date()
+        cutoff = (end - timedelta(days=days)).isoformat()
+        blocks = [filings_data] + _older_submission_pages(data, cutoff, as_of)
+    else:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
+        blocks = [filings_data]
 
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
+    rows = []
+    for block in blocks:
+        rows.extend(zip(
+            block.get("form", []),
+            block.get("filingDate", []),
+            block.get("accessionNumber", []),
+            block.get("primaryDocument", []),
+            block.get("reportDate", []),
+        ))
+    if as_of:
+        # Pages are separate files; merge them newest first before applying limit.
+        rows.sort(key=lambda row: row[1], reverse=True)
+
     results = []
 
-    for form, filed, adsh, primary_doc, report_date in zip(
-        form_list, date_list, adsh_list, desc_list, report_list
-    ):
+    for form, filed, adsh, primary_doc, report_date in rows:
         if filed < cutoff:
+            continue
+        if as_of and filed > as_of:
             continue
         if forms and form not in forms:
             continue
@@ -245,70 +301,159 @@ def get_form4_transactions(ticker: str, *, cik: str | None = None, days: int = 9
 # Full-text filing retrieval (risk factors, MD&A prose)
 # ---------------------------------------------------------------------------
 
+_HIDDEN_BLOCKS = re.compile(
+    r"<(ix:header|style|script|head)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_TAG = re.compile(r"<[^>]+>")
+
+
+def clean_filing_html(raw: str) -> str:
+    """Readable prose from an EDGAR HTML/text document.
+
+    Drops what a reader never sees: the hidden inline-XBRL header (the source of
+    `http://fasb.org/us-gaap/...` noise at the top of every iXBRL filing), styles,
+    scripts and the <head>. Decodes every HTML entity (named and numeric, e.g.
+    &#160; &#8217;) and collapses whitespace."""
+    text = _HIDDEN_BLOCKS.sub(" ", raw or "")
+    text = _TAG.sub(" ", text)
+    text = html.unescape(text).replace("\xa0", " ")
+    text = re.sub(r"[ \t\r\f\v]+", " ", text)
+    text = re.sub(r"\s*\n\s*", "\n", text)
+    text = re.sub(r"\n{2,}", "\n\n", text)
+    return text.strip()
+
+
+def _get_text(url: str) -> str | None:
+    """GET a document body with rate limiting and 429 back-off. None on failure."""
+    for attempt in range(_MAX_RETRIES):
+        _rate_limit()
+        try:
+            with httpx.Client(headers=_HEADERS, timeout=30.0, follow_redirects=True) as client:
+                resp = client.get(url)
+                if resp.status_code == 429:
+                    wait = float(resp.headers.get("Retry-After", _RETRY_BASE * (2 ** attempt)))
+                    logger.warning("EDGAR 429 — waiting %.1fs (attempt %d/%d): %s",
+                                   wait, attempt + 1, _MAX_RETRIES, url)
+                    time.sleep(wait)
+                    continue
+                if resp.status_code == 200:
+                    return resp.text
+                return None
+        except Exception as exc:
+            logger.debug("Filing text fetch failed for %s: %s", url, exc)
+            return None
+    return None
+
+
+def _archive_base(accession: str, cik: str) -> str:
+    clean_adsh = accession.replace("-", "")
+    return f"https://www.sec.gov/Archives/edgar/data/{str(cik).lstrip('0')}/{clean_adsh}/"
+
+
+def _truncate(text: str, max_chars: int | None) -> str:
+    if max_chars is None or len(text) <= max_chars:
+        return text
+    cutoff = text.rfind(". ", 0, max_chars)
+    return text[:cutoff + 1] if cutoff > 0 else text[:max_chars]
+
+
 def get_filing_text(
     accession: str,
     cik: str,
     *,
     primary_doc: str | None = None,
-    max_chars: int = 8000,
+    max_chars: int | None = 8000,
 ) -> str | None:
     """
-    Fetch the actual text of a filing document.
-    Returns up to max_chars of clean text or None if unavailable.
-
-    Note: SEC documents are HTML/XBRL; we strip tags for readable prose.
+    Fetch the text of a filing's main document.
+    Returns up to max_chars of clean text (the full text when max_chars is None),
+    or None if unavailable. Tries the primary document, then the accession-named
+    .htm, then the full-submission .txt.
     """
-    cache_key = f"text:{accession}"
+    cache_key = f"text:{accession}:{primary_doc or ''}"
+    text = _cached(cache_key, _FILING_TEXT_TTL)
+    if text is None:
+        base_url = _archive_base(accession, cik)
+        clean_adsh = accession.replace("-", "")
+        urls_to_try = [
+            base_url + (primary_doc or f"{clean_adsh}.htm"),
+            base_url + clean_adsh + ".htm",
+            base_url + clean_adsh + ".txt",
+        ]
+        for url in urls_to_try:
+            raw = _get_text(url)
+            if raw:
+                text = clean_filing_html(raw)
+                if text:
+                    break
+        if not text:
+            return None
+        _store(cache_key, text)   # full text cached; length is applied per request
+    return _truncate(text, max_chars)
+
+
+def get_document_text(accession: str, cik: str, name: str) -> str | None:
+    """Full clean text of one named document in a filing (e.g. an exhibit).
+    No fallback to other documents: an exhibit is either read or it is not."""
+    cache_key = f"doc:{accession}:{name}"
     cached = _cached(cache_key, _FILING_TEXT_TTL)
     if cached is not None:
         return cached  # type: ignore[return-value]
-
-    clean_adsh = accession.replace("-", "")
-    cik_clean  = str(cik).lstrip("0")
-    base_url   = f"https://www.sec.gov/Archives/edgar/data/{cik_clean}/{clean_adsh}/"
-
-    # Try the primary document first, then the index
-    doc_to_fetch = primary_doc or f"{clean_adsh}.htm"
-    urls_to_try = [
-        base_url + doc_to_fetch,
-        base_url + clean_adsh + ".htm",
-        base_url + clean_adsh + ".txt",
-    ]
-
-    text = None
-    for url in urls_to_try:
-        for attempt in range(_MAX_RETRIES):
-            _rate_limit()
-            try:
-                with httpx.Client(headers=_HEADERS, timeout=30.0, follow_redirects=True) as client:
-                    resp = client.get(url)
-                    if resp.status_code == 429:
-                        wait = float(resp.headers.get("Retry-After", _RETRY_BASE * (2 ** attempt)))
-                        logger.warning("EDGAR 429 — waiting %.1fs (attempt %d/%d): %s", wait, attempt + 1, _MAX_RETRIES, url)
-                        time.sleep(wait)
-                        continue
-                    if resp.status_code == 200:
-                        raw = resp.text
-                        # Strip HTML tags
-                        text = re.sub(r"<[^>]+>", " ", raw)
-                        text = re.sub(r"&[a-z]+;", " ", text)
-                        text = re.sub(r"\s{3,}", "\n\n", text).strip()
-                        break
-                    break  # non-200, non-429: try next URL candidate
-            except Exception as exc:
-                logger.debug("Filing text fetch failed for %s: %s", url, exc)
-                break
-        if text:
-            break
-
-    if text:
-        # Truncate cleanly at sentence boundary
-        if len(text) > max_chars:
-            cutoff = text.rfind(". ", 0, max_chars)
-            text = text[:cutoff + 1] if cutoff > 0 else text[:max_chars]
-        _store(cache_key, text)
-
+    raw = _get_text(_archive_base(accession, cik) + name)
+    if not raw:
+        return None
+    text = clean_filing_html(raw)
+    _store(cache_key, text)
     return text
+
+
+def get_filing_documents(accession: str, cik: str) -> list[dict]:
+    """Every document in a filing, from its index.json: [{name, size, url}]."""
+    base_url = _archive_base(accession, cik)
+    index = _get(base_url + "index.json")
+    if not isinstance(index, dict):
+        return []
+    items = (index.get("directory") or {}).get("item") or []
+    docs = []
+    for item in items:
+        name = str(item.get("name") or "")
+        if not name:
+            continue
+        try:
+            size = int(item.get("size") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        docs.append({"name": name, "size": size, "url": base_url + name})
+    return docs
+
+
+_TEXT_DOC = re.compile(r"\.(htm|html|txt)$", re.IGNORECASE)
+_NOT_SUBSTANTIVE = re.compile(
+    r"(index|filingsummary|^r\d+\.htm$|consent|certif|sox|power.?of.?attorney"
+    r"|ex-?2[34]|exhibit-?2[34]|ex-?3[12]|exhibit-?3[12])",
+    re.IGNORECASE,
+)
+MAX_EXHIBITS_SEARCHED = 3
+
+
+def substantive_exhibits(documents: list[dict], primary_doc: str | None,
+                         *, limit: int = MAX_EXHIBITS_SEARCHED) -> list[dict]:
+    """Exhibits that carry disclosure text — annual information forms, MD&A,
+    annual-report exhibits (EX-13), press releases (EX-99) — largest first.
+    Skips the main document, the full-submission .txt, index and XBRL viewer
+    pages (R1.htm...), consents (EX-23), powers of attorney (EX-24),
+    certifications (EX-31/32), images, spreadsheets and archives."""
+    primary = (primary_doc or "").lower()
+    keep = []
+    for doc in documents:
+        name = doc["name"]
+        low = name.lower()
+        if low == primary or not _TEXT_DOC.search(name) or _NOT_SUBSTANTIVE.search(low):
+            continue
+        if low.endswith(".txt") and re.match(r"^\d{10}-\d{2}-\d{6}\.txt$", low):
+            continue   # the full submission: every document concatenated
+        keep.append(doc)
+    keep.sort(key=lambda d: d.get("size") or 0, reverse=True)
+    return keep[:limit]
 
 
 # ---------------------------------------------------------------------------
@@ -408,21 +553,29 @@ def get_ticker_live_summary(
     *,
     cik: str | None = None,
     days: int = 60,
+    as_of: str | None = None,
 ) -> dict:
     """
     One-call method: returns a structured dict with recent 8-Ks, insider Form 4s,
     and the most recent 10-Q/10-K filings for a ticker.
 
     Used by the chat pipeline to inject real-time SEC evidence into LLM context.
+    With as_of, every list is bounded to the `days` before that date.
     """
     resolved_cik = cik or _cik_from_ticker(ticker)
 
     # All three in sequence (rate-limited inside each call)
+    # Foreign private issuers file 20-F / 40-F annual reports and 6-K current reports.
     annual_quarterly = get_recent_filings(
-        ticker, cik=resolved_cik, forms=["10-K", "10-Q"], days=days, limit=5
+        ticker, cik=resolved_cik, forms=["10-K", "10-Q", "20-F", "40-F"], days=days, limit=5,
+        as_of=as_of,
     )
-    events_8k  = get_recent_8k(ticker, cik=resolved_cik, days=days)
-    form4_list = get_form4_transactions(ticker, cik=resolved_cik, days=days)
+    events_8k = get_recent_filings(
+        ticker, cik=resolved_cik, forms=["8-K", "6-K"], days=days, limit=10, as_of=as_of
+    )
+    form4_list = get_recent_filings(
+        ticker, cik=resolved_cik, forms=["4"], days=days, limit=20, as_of=as_of
+    )
 
     return {
         "ticker":            ticker.upper(),

@@ -72,6 +72,14 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         risk_class="medium", entities=[], tickers=[])
     if user_context and user_context.get("validated_tickers"):
         state.validated_tickers = list(user_context["validated_tickers"])
+    if user_context and user_context.get("as_of"):
+        state.as_of = str(user_context["as_of"])
+    if user_context and user_context.get("fixed_hypotheses"):
+        for spec in user_context["fixed_hypotheses"]:
+            state.hypotheses.append(Hypothesis(id=str(spec["id"]), claim=str(spec["claim"])))
+            if spec.get("label"):
+                state.hypothesis_labels[str(spec["id"])] = str(spec["label"])
+        state.fixed_hypotheses = True
 
     the_brain = brain or get_brain()
     state.brain_descriptor = getattr(the_brain, "descriptor", "")
@@ -110,6 +118,15 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             existing = available_hypotheses.get(hypothesis.id)
             if existing:
                 continue
+            if state.fixed_hypotheses:
+                fixed_ids = ", ".join(h.id for h in state.hypotheses)
+                state.rejections.append({"reason": "hypotheses_fixed", "target": hypothesis.id})
+                ctx["reprompt"] = (f"the hypotheses are fixed by the question ({fixed_ids}) and are "
+                                   f"its possible answers; {hypothesis.id} was not added. Weigh "
+                                   "specific mechanisms in Thought and update only "
+                                   f"{fixed_ids}.")
+                rejected = True
+                continue
             if hypothesis.status != "open":
                 reason = f"new hypothesis {hypothesis.id} must start open"
                 state.rejections.append({"reason": "new_hypothesis_not_open", "target": hypothesis.id})
@@ -120,6 +137,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             available_hypotheses[hypothesis.id] = hypothesis
 
         staged_updates = []
+        staged_update_lines = []   # valid updates, as written, for the discarded-step note
         seen_update_ids = set()
         saw_noop_update = False
         for upd in step.updates:
@@ -188,6 +206,31 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 continue
 
             ok, why = validate_elimination(upd, state.observations)
+            if ok and new_status == "eliminated" and cited_status.get("can_eliminate") is False:
+                state.rejections.append({"reason": "past_prices_cannot_eliminate",
+                                         "target": hyp_id})
+                ctx["reprompt"] = (f"observation {upd.get('observation_id')} holds past price "
+                                   "ratios (returns, drawdown, volatility): they describe what "
+                                   "already happened and cannot eliminate a hypothesis about "
+                                   "the future. They may strengthen one; eliminate only with "
+                                   "evidence that refutes the claim")
+                rejected = True
+                continue
+            if (ok and new_status == "eliminated" and ctx["verifier"] is not None
+                    and not ctx["verifier"].verify(hypothesis.claim,
+                                                   state.observations[upd["observation_id"]],
+                                                   upd.get("span", ""))):
+                state.rejections.append({"reason": "unverified_elimination", "target": hyp_id})
+                rivals = [h.id for h in state.hypotheses
+                          if h.id != hyp_id and h.status != "eliminated"]
+                ctx["reprompt"] = (f"the quoted span does not refute {hyp_id} "
+                                   f"({hypothesis.claim!r}); it stays {hypothesis.status}. "
+                                   "Eliminate only with a span that rules the claim out")
+                if rivals:
+                    ctx["reprompt"] += (f". If this span supports {' or '.join(rivals)}, record "
+                                        f"it as strengthening {' or '.join(rivals)} instead")
+                rejected = True
+                continue
             if not ok:
                 if hypothesis.status == "eliminated" and new_status == "strengthened":
                     rejection_reason = "ungrounded_resurrection"
@@ -201,6 +244,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 rejected = True
                 continue
             staged_updates.append((hypothesis, new_status, upd["observation_id"]))
+            staged_update_lines.append(
+                f'{hyp_id} [{new_status}] obs={upd["observation_id"]} span="{upd.get("span", "")}"')
 
         # Parse-error guidance (valid statuses, update grammar) must survive any
         # later rejection in the same step: parse messages first, then the other.
@@ -209,6 +254,14 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             if ctx["reprompt"] and ctx["reprompt"] not in messages:
                 messages.append(ctx["reprompt"])
             ctx["reprompt"] = "\n".join(messages)
+
+        # A rejected step is discarded whole; say which valid parts were lost so
+        # the brain resends them instead of silently dropping good evidence.
+        if rejected and (staged_update_lines or staged_hypotheses):
+            lost = staged_update_lines + [f"new hypothesis {hid}" for hid in staged_hypotheses]
+            ctx["reprompt"] += ("\nThis whole step was discarded, so its valid parts were not "
+                                "applied either: " + "; ".join(lost)
+                                + ". Resend the valid parts in your next step.")
 
         # Commit hypotheses and evidence updates together. A malformed or rejected
         # update must not leave half of a reasoning step applied to the workflow.
@@ -292,6 +345,9 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 "status": "metadata_only" if resolved.metadata_only else "ok",
                 "kind": req.kind, "subject": req.subject,
             }
+            if state.as_of and req.kind == "market_state":
+                # Past price ratios: may strengthen, never eliminate.
+                state.evidence_status[obs_id]["can_eliminate"] = False
         ctx["budget"][req.kind] = ctx["budget"].get(req.kind, 0) + 1
         ctx["budget"]["__total__"] = ctx["budget"].get("__total__", 0) + 1
         ctx["pending_action"] = None
@@ -301,18 +357,37 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         survivors = [h for h in state.hypotheses if h.status != "eliminated"]
         eliminated = [h for h in state.hypotheses if h.status == "eliminated"]
 
-        def record_outcome(status: str, reason: str, withheld_answer: str | None) -> None:
+        def record_outcome(status: str, reason: str, withheld_answer: str | None,
+                           *, concluded=None, basis: str | None = None) -> None:
+            # basis: "eliminated" = every rival answer was ruled out on cited evidence;
+            # "weighed" = only one answer has grounded support (nothing ruled out).
             state.outcome = {
                 "status": status,
                 "reason": reason,
                 "survivors": [h.id for h in survivors],
                 "eliminated": [h.id for h in eliminated],
                 "withheld_answer": withheld_answer,
+                "verdict": state.hypothesis_labels.get(concluded.id) if concluded else None,
+                "basis": basis,
             }
 
         def conclude(answer: str, withheld_answer: str | None = None) -> None:
             state.final_answer = answer
-            record_outcome("CONCLUDED", "single_survivor", withheld_answer)
+            record_outcome("CONCLUDED", "single_survivor", withheld_answer,
+                           concluded=survivors[0], basis="eliminated")
+
+        def conclude_weighed(h, rivals) -> None:
+            # Fixed answer hypotheses only: a forward-looking question cannot be
+            # settled by ruling an answer out, so the one answer with grounded
+            # support wins, labelled as weighed rather than proven.
+            support = ", ".join(h.supporting_ev)
+            state.final_answer = (
+                f"Weighed conclusion (no answer was ruled out): {h.claim} "
+                f"[supported by: {support}]. "
+                + " ".join(f"{r.claim!r} has no grounded support." for r in rivals))
+            state.add_uncertainty_flag("weighed_verdict")
+            record_outcome("CONCLUDED", "weighed", ctx["final_answer"],
+                           concluded=h, basis="weighed")
 
         def synthesized_lone_survivor_conclusion() -> str:
             # This helper is called only for the one-survivor, at-least-one-
@@ -387,6 +462,13 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             mark_uncertain("no_survivors")
         elif len(survivors) == 1:
             mark_uncertain("no_grounded_elimination")
+        elif state.fixed_hypotheses and sum(h.status == "strengthened" for h in survivors) == 1:
+            supported = next(h for h in survivors if h.status == "strengthened")
+            rivals = [h for h in survivors if h is not supported]
+            if lacks_required_anchor(supported.supporting_ev):
+                mark_uncertain("no_quantitative_anchor")
+            else:
+                conclude_weighed(supported, rivals)
         else:
             reason = "iteration_cap" if state.iteration >= ITERATION_CAP else "multiple_open"
             mark_uncertain(reason)

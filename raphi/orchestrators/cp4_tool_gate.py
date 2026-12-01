@@ -20,9 +20,11 @@ def check_request(request, state, counts: dict) -> tuple[bool, str]:
     if not request.discriminates:
         return False, "request must discriminate at least one open hypothesis (nothing more)"
 
-    open_ids = {h.id for h in state.hypotheses if h.status == "open"}
-    if not any(d in open_ids for d in request.discriminates):
-        return False, "request does not discriminate any open hypothesis"
+    # A strengthened hypothesis is still live: more evidence may still separate it
+    # from its rivals. Only eliminated hypotheses are settled.
+    live_ids = {h.id for h in state.hypotheses if h.status != "eliminated"}
+    if not any(d in live_ids for d in request.discriminates):
+        return False, "request does not discriminate any live (not eliminated) hypothesis"
 
     if counts.get("__total__", 0) >= MAX_TOTAL_REQUESTS:
         return False, "evidence budget exhausted (total)"

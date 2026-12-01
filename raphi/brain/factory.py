@@ -16,4 +16,7 @@ def get_brain(name: str | None = None) -> Brain:
     if name == "claude":
         from raphi.brain.claude import ClaudeBrain   # lazy: anthropic only loads here
         return ClaudeBrain()
+    if name == "qwen":
+        from raphi.brain.qwen import QwenBrain   # lazy: httpx only loads on construction
+        return QwenBrain()
     raise ValueError(f"Unknown RAPHI_BRAIN value: {name!r}")

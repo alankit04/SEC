@@ -38,7 +38,7 @@ def test_denies_discriminating_nonopen_hypothesis():
     st = _state(); st.hypotheses[0].status = "eliminated"
     req = EvidenceRequest(kind="market_state", subject="AAPL", focus="x", discriminates=["H1"])
     ok, reason = check_request(req, st, counts={})
-    assert ok is False and "open" in reason
+    assert ok is False and "not eliminated" in reason
 
 
 def test_enforces_per_kind_budget():

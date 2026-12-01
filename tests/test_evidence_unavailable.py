@@ -48,6 +48,7 @@ def _events_req(subject="AAPL"):
 def _patch_filings(monkeypatch, text_fn):
     monkeypatch.setattr(er, "call_tool", lambda name, **kw: [dict(FILING)])
     monkeypatch.setattr(edgar_live, "get_filing_text", text_fn)
+    monkeypatch.setattr(edgar_live, "get_filing_documents", lambda accession, cik: [])
 
 
 def _raise_fetch(*args, **kwargs):
@@ -374,6 +375,7 @@ def _counting_filing_tools(monkeypatch):
 
     monkeypatch.setattr(er, "call_tool", fake_call_tool)
     monkeypatch.setattr(edgar_live, "get_filing_text", fake_get_filing_text)
+    monkeypatch.setattr(edgar_live, "get_filing_documents", lambda accession, cik: [])
     return counts
 
 

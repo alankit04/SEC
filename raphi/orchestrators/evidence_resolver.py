@@ -48,7 +48,7 @@ _SUMMARY_KEYS = (
 _IDENTIFIER_KEYS = frozenset({
     "ticker", "name", "source_type", "provider", "retrieved_at", "source",
     "source_name", "symbol", "cik", "company", "company_name", "url",
-    "canonical_url", "query_used", "timestamp", "period_days", "days",
+    "canonical_url", "query_used", "timestamp", "period_days", "days", "as_of",
 })
 
 _RECORDS_SHOWN = 5
@@ -57,7 +57,25 @@ _RECORDS_NOTE = "Records are filing metadata only; filing text was not retrieved
 UNAVAILABLE_REASONS = frozenset({
     "no_filings", "filing_not_identifiable", "fetch_failed", "no_filing_text",
     "no_matching_passage", "tool_error", "empty_result", "unknown_kind",
+    "not_point_in_time",
 })
+
+# Point-in-time lookback windows (days before state.as_of). 400 days reaches the
+# last annual report before the date; 90 days matches the live material-events view.
+AS_OF_FILING_DAYS = 400
+AS_OF_EVENT_DAYS = 90
+
+# For an as_of query, numbers come from point-in-time sources: XBRL facts filed by
+# as_of, and daily closes ending at as_of (ratios only).
+_AS_OF_KIND_TO_TOOL = {
+    "financial_fundamentals": "xbrl_fundamentals",
+    "market_state":           "price_history",
+}
+
+# Kinds that only have a CURRENT data source (the user's live portfolio, the live
+# model signal). For an as_of query they fail loudly instead of leaking
+# post-as_of information.
+NO_POINT_IN_TIME_SOURCE = frozenset({"portfolio_context", "model_signal"})
 
 _PASSAGE_LIMIT = 700
 _DETAIL_LIMIT = 200
@@ -219,36 +237,106 @@ def _sentence_end(text: str, i: int) -> int:
     return m.end() if m.group() != "\n" else m.start()
 
 
-def _extract_passages(text: str, focus: str, *, window: int = 500, max_passages: int = 4) -> str:
-    """Pull whole-sentence passages around focus terms — substantive but scoped.
-    Returns "" when no focus term is found (there is no cover-page fallback)."""
+# A passage containing the whole focus phrase outranks any passage that only holds
+# some of its words; otherwise a passage scores one point per distinct focus word.
+PHRASE_SCORE = 10
+_MAX_HITS_PER_TERM = 200
+
+
+def _stem(term: str) -> str:
+    """Crude singular form so 'losses'/'loss' and 'risks'/'risk' match each other."""
+    if term.endswith("ies") and len(term) > 5:
+        return term[:-3]
+    if term.endswith("es") and len(term) > 5:
+        return term[:-2]
+    if term.endswith("s") and len(term) > 4 and not term.endswith("ss"):
+        return term[:-1]
+    return term
+
+
+def _focus_patterns(focus: str):
     terms = [t.strip().lower() for t in re.split(r"[\s,;]+", focus) if len(t.strip()) >= 4]
-    low = text.lower()
-    spans: list[str] = []
-    used: list[int] = []
-    for term in terms:
-        start = 0
-        while len(spans) < max_passages:
-            i = low.find(term, start)
-            if i == -1:
+    stems = list(dict.fromkeys(_stem(re.sub(r"[^\w-]", "", t)) for t in terms))
+    stems = [s for s in stems if s]
+    term_res = [re.compile(rf"\b{re.escape(s)}\w*", re.IGNORECASE) for s in stems]
+    phrase_re = (re.compile(r"\b" + r"\w*\W+".join(re.escape(s) for s in stems) + r"\w*",
+                            re.IGNORECASE)
+                 if len(stems) > 1 else None)
+    return term_res, phrase_re
+
+
+def _passage_at(text: str, i: int, length: int, window: int) -> str:
+    a = _sentence_start(text, i)
+    if i - a > window // 2:
+        # The sentence lead-in is too long to keep the hit inside the capped
+        # passage: start at a word boundary near the hit instead.
+        ws = text.find(" ", i - window // 2, i)
+        a = ws + 1 if ws != -1 else i
+    b = _sentence_end(text, i + length)
+    return _clip_to_sentences(re.sub(r"\s+", " ", text[a:b]).strip(), _PASSAGE_LIMIT)
+
+
+def _find_passages(text: str, focus: str, *, window: int = 500,
+                   max_passages: int = 4) -> tuple[int, str]:
+    """Rank whole-sentence passages around focus matches by relevance.
+
+    Returns (best score, passages joined best-first). Score: PHRASE_SCORE when the
+    passage holds the whole focus phrase (singular/plural-insensitive), plus one
+    per distinct focus word it contains. (0, "") when no focus word occurs —
+    there is no cover-page fallback."""
+    term_res, phrase_re = _focus_patterns(focus)
+    if not text or not term_res:
+        return 0, ""
+    hits: list[tuple[int, int]] = []
+    if phrase_re is not None:
+        hits += [(m.start(), m.end() - m.start())
+                 for m in list(phrase_re.finditer(text))[:_MAX_HITS_PER_TERM]]
+    for term_re in term_res:
+        for n, m in enumerate(term_re.finditer(text)):
+            if n >= _MAX_HITS_PER_TERM:
                 break
-            if all(abs(i - u) > window for u in used):
-                a = _sentence_start(text, i)
-                if i - a > window // 2:
-                    # The sentence lead-in is too long to keep the hit inside the
-                    # capped passage: start at a word boundary near the hit instead.
-                    ws = text.find(" ", i - window // 2, i)
-                    a = ws + 1 if ws != -1 else i
-                b = _sentence_end(text, i + len(term))
-                passage = re.sub(r"\s+", " ", text[a:b]).strip()
-                spans.append(_clip_to_sentences(passage, _PASSAGE_LIMIT))
-                used.append(i)
-            start = i + len(term)
-    return " ... ".join(spans[:max_passages])
+            hits.append((m.start(), m.end() - m.start()))
+
+    candidates = []
+    seen_positions: set[int] = set()
+    for i, length in sorted(hits):
+        if i in seen_positions:
+            continue
+        seen_positions.add(i)
+        passage = _passage_at(text, i, length, window)
+        score = sum(1 for term_re in term_res if term_re.search(passage))
+        if phrase_re is not None and phrase_re.search(passage):
+            score += PHRASE_SCORE
+        candidates.append((score, i, passage))
+
+    candidates.sort(key=lambda c: (-c[0], c[1]))
+    chosen, used = [], []
+    for score, i, passage in candidates:
+        if all(abs(i - u) > window for u in used) and passage not in chosen:
+            chosen.append(passage)
+            used.append(i)
+        if len(chosen) >= max_passages:
+            break
+    if not chosen:
+        return 0, ""
+    return candidates[0][0], " ... ".join(chosen)
+
+
+def _is_strong_match(score: int, focus: str) -> bool:
+    """Whole phrase for a multi-word focus; any hit for a one-word focus."""
+    term_res, phrase_re = _focus_patterns(focus)
+    return score >= (PHRASE_SCORE if phrase_re is not None else 1)
+
+
+def _extract_passages(text: str, focus: str, *, window: int = 500, max_passages: int = 4) -> str:
+    """Best-ranked passages for the focus, or "" when no focus word occurs."""
+    return _find_passages(text, focus, window=window, max_passages=max_passages)[1]
 
 
 def _pick_filing(filings: list[dict]) -> dict | None:
-    for form in ("10-K", "10-Q", "8-K"):
+    # Annual reports first (domestic 10-K, foreign 20-F / 40-F), then interim, then
+    # current reports.
+    for form in ("10-K", "20-F", "40-F", "10-Q", "8-K", "6-K"):
         for f in filings:
             if str(f.get("form", "")).upper() == form and f.get("accession"):
                 return f
@@ -258,9 +346,16 @@ def _pick_filing(filings: list[dict]) -> dict | None:
     return filings[0] if filings else None
 
 
-def _resolve_filing(request) -> ResolvedEvidence:
+def _resolve_filing(request, as_of: str | None = None) -> ResolvedEvidence:
     kind, subject = "filing_disclosure", request.subject
-    result = call_tool("sec_filings", ticker=subject)
+    if as_of:
+        # Periodic reports only (domestic 10-K/10-Q, foreign 20-F/40-F): 8-Ks and
+        # 6-Ks are material_events, and including them lets a burst of current
+        # reports push the annual report out of the newest-N window.
+        result = call_tool("sec_filings", ticker=subject, as_of=as_of,
+                           days=AS_OF_FILING_DAYS, forms=["10-K", "10-Q", "20-F", "40-F"])
+    else:
+        result = call_tool("sec_filings", ticker=subject)
     if isinstance(result, list):
         filings = [f for f in result if isinstance(f, dict) and not f.get("error")]
     elif isinstance(result, dict) and not result.get("error"):
@@ -282,33 +377,84 @@ def _resolve_filing(request) -> ResolvedEvidence:
         return _unavailable(kind, subject, "filing_not_identifiable",
                             "the filing record carries no accession number or CIK")
 
+    from backend import edgar_live
+
+    accession, cik = str(chosen["accession"]), str(chosen["cik"])
     try:
-        from backend.edgar_live import get_filing_text
-        text = get_filing_text(
-            str(chosen["accession"]), str(chosen["cik"]),
-            primary_doc=chosen.get("primary_doc"), max_chars=120000)
+        # The whole main document is searched: risk factors and MD&A often sit far
+        # past any fixed character limit.
+        text = edgar_live.get_filing_text(
+            accession, cik, primary_doc=chosen.get("primary_doc"), max_chars=None)
     except Exception as exc:
         logger.warning("filing text fetch failed for %s: %r", subject, exc)
         return _unavailable(kind, subject, "fetch_failed", f"{type(exc).__name__}: {exc}")
 
-    if not text:
-        return _unavailable(kind, subject, "no_filing_text",
-                            "the filing document returned no text")
+    any_text = bool(text)
+    score, passages = _find_passages(text, request.focus) if text else (0, "")
+    exhibit = None
+    if not _is_strong_match(score, request.focus):
+        # No match, or only a weak one (some focus words, not the phrase). A 40-F /
+        # 6-K main document is a cover, and some 10-Ks put the MD&A in EX-13: search
+        # the exhibits and keep whichever document holds the strongest passage.
+        ex_score, ex_passages, ex_doc, exhibit_text = _search_exhibits(
+            edgar_live, accession, cik, chosen.get("primary_doc"), request.focus, subject)
+        any_text = any_text or exhibit_text
+        if ex_score > score:
+            score, passages, exhibit = ex_score, ex_passages, ex_doc
 
-    passages = _extract_passages(text, request.focus)
+    if not any_text:
+        return _unavailable(kind, subject, "no_filing_text",
+                            "the filing and its exhibits returned no text")
     if not passages:
         return _unavailable(kind, subject, "no_matching_passage",
-                            f"no passage in the filing mentions the focus {request.focus!r}")
+                            f"no passage in the filing or its exhibits mentions the focus "
+                            f"{request.focus!r}")
 
     meta = f"{chosen.get('form', '')} filed {chosen.get('filed', '')}".strip()
+    if exhibit:
+        meta += f", exhibit {exhibit['name']}"
     obs = f"[filing_disclosure | focus: {request.focus}] {meta}\n{passages}"
     packet = {
         "ticker": subject, "form": chosen.get("form"),
         "filed": chosen.get("filed"), "accession": chosen.get("accession"),
-        "url": chosen.get("sec_url") or chosen.get("documents_url", ""),
+        "url": (exhibit["url"] if exhibit
+                else chosen.get("sec_url") or chosen.get("documents_url", "")),
         "source_type": "sec", "raw_excerpt": passages,
     }
+    if exhibit:
+        packet["document"] = exhibit["name"]
     return ResolvedEvidence(observation_text=obs, packets=[packet])
+
+
+def _search_exhibits(edgar_live, accession: str, cik: str, primary_doc, focus: str,
+                     subject: str) -> tuple[int, str, dict | None, bool]:
+    """Search the filing's substantive exhibits, largest first, for the focus.
+    Returns (best score, its passages, its exhibit or None, whether any exhibit had
+    text). Stops early on a strong match. An exhibit that fails to load is skipped,
+    never fatal."""
+    try:
+        exhibits = edgar_live.substantive_exhibits(
+            edgar_live.get_filing_documents(accession, cik), primary_doc)
+    except Exception as exc:
+        logger.warning("exhibit listing failed for %s: %r", subject, exc)
+        return 0, "", None, False
+    best = (0, "", None)
+    had_text = False
+    for exhibit in exhibits:
+        try:
+            text = edgar_live.get_document_text(accession, cik, exhibit["name"])
+        except Exception as exc:
+            logger.warning("exhibit fetch failed for %s %s: %r", subject, exhibit["name"], exc)
+            continue
+        if not text:
+            continue
+        had_text = True
+        score, passages = _find_passages(text, focus)
+        if score > best[0]:
+            best = (score, passages, exhibit)
+        if _is_strong_match(score, focus):
+            break
+    return best[0], best[1], best[2], had_text
 
 
 def _is_substantive_value(value) -> bool:
@@ -370,10 +516,22 @@ def resolve(request, state) -> ResolvedEvidence:
     if request.kind not in EVIDENCE_KINDS:
         return _unavailable(request.kind, request.subject, "unknown_kind",
                             f"evidence type {request.kind!r} is not in the evidence ontology")
+    as_of = getattr(state, "as_of", None)
     if request.kind == "filing_disclosure":
-        return _resolve_filing(request)
+        return _resolve_filing(request, as_of)
+    if as_of and request.kind in NO_POINT_IN_TIME_SOURCE:
+        return _unavailable(request.kind, request.subject, "not_point_in_time",
+                            f"no source for {request.kind} as of {as_of} exists yet; "
+                            "current data would leak information from after that date")
     tool_name = _KIND_TO_TOOL[request.kind]
-    result = call_tool(tool_name, ticker=request.subject)
+    if as_of and request.kind in _AS_OF_KIND_TO_TOOL:
+        result = call_tool(_AS_OF_KIND_TO_TOOL[request.kind], ticker=request.subject,
+                           as_of=as_of)
+    elif as_of:
+        result = call_tool(tool_name, ticker=request.subject, as_of=as_of,
+                           days=AS_OF_EVENT_DAYS)
+    else:
+        result = call_tool(tool_name, ticker=request.subject)
     if isinstance(result, dict) and result.get("error"):
         return _unavailable(request.kind, request.subject, "tool_error", str(result["error"]))
     if _is_empty_result(result):

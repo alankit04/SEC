@@ -78,3 +78,10 @@ docs/landing/.next/
 
 # scraped web research scratch
 .firecrawl/
+
+# Local MLX runtime for the free Qwen brain (Phase B)
+.venv-mlx/
+
+# Agent run reports and screenshots; run ledger
+.codex-runs/
+eval_runs.jsonl
