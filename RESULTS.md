@@ -112,3 +112,44 @@ One run each, so treat differences as indicative.
 - Quotes are verified to exist, not to support the claim. The Duke answer calls the risks "boilerplate" citing net income and beta, and rules out an event-driven risk using an impairment line. **The wording is better; the judgement is not.**
 - Remaining time is almost all Claude writing (about 500 tokens a turn). Shorter replies or fewer turns would cut it; faster tools would not.
 - Other users' requests are no longer blocked while an answer is prepared (tested). If the reader leaves, the run stops before the next Claude call.
+
+---
+
+# Results: web_research
+
+30 Nov 2026, `983abc1`. **992 tests pass.** Duke Energy question with Claude, one run, $0.17 of $1 (Firecrawl credits are separate and not metered).
+
+| | Before web (D) | With web_research |
+|---|---|---|
+| Total time | 55.2 s | 115.2 s |
+| Waiting on tools | 3.6 s | 55.0 s (two web calls: 26.5 s and 23.0 s) |
+| Claude time | 51.4 s | 59.9 s |
+| Cost (Claude) | $0.138 | $0.167 |
+| Outcome | Weighed | Weighed, evidence mixed |
+
+**Web sources returned to the brain (all tier 1)**
+
+| Source | Published | What it contributed |
+|---|---|---|
+| investors.duke-energy.com, equity units offering (both calls) | 2026-08-11 | Forward-looking boilerplate |
+| investors.duke-energy.com, convertible notes | 2026-03-10 | Forward-looking boilerplate |
+| federalregister.gov, coal ash rule | 2026-04-13 | Passing mention of Duke |
+
+Dropped: nyserda.ny.gov (no date), content.leg.colorado.gov and apnews.com (do not mention Duke), wsj.com (older than 18 months).
+
+**No web quote changed a hypothesis in this run.** The mechanism works (tests cover a web quote eliminating a hypothesis), but this run's answer rests on the same Yahoo figures and the 10-Q. With short focuses, a direct check found better pages for "rate case ruling": two NC Attorney General releases (July and August 2026) and an SEC 8-K.
+
+**Reasoning is still unsound.** `beta 0.308` was used to support leverage risk; an earlier run used it to rule leverage risk out. A $189M charge was used to rule out all regulatory and environmental risk.
+
+**Decisions made**
+- Allow-list: any domain outside tiers 1 and 2 is refused before it is read.
+- Company pages count as tier 1 only on investor or newsroom addresses.
+- A date is always required, even for historical questions; a "modified" date does not count.
+- Any page containing an instruction aimed at the AI is dropped whole.
+- Not offered in training or exam runs, or for dated questions.
+
+**Known problems, not fixed**
+- Long focuses from the brain match legal boilerplate instead of facts.
+- Each web call takes 19-27 s against the 30 s limit; some pages failed to load in the 10 s allowed.
+- The output guardrail adds "Unverified ticker references: EU" to the answer (it reads "EU&I" as a ticker).
+- Claude's last reply hit its 1,024-token limit.
