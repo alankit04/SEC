@@ -1,0 +1,97 @@
+%%{init: {'theme': 'base'}}%%
+flowchart TD
+    classDef active fill:#1a7f37,color:#fff,stroke:#105928
+    classDef partial fill:#9a6700,color:#fff,stroke:#7a5300
+    classDef dead fill:#57606a,color:#fff,stroke:#3d444d
+    classDef broken fill:#cf222e,color:#fff,stroke:#a40e26
+
+    BROWSER["Browser · index.html · 4090 lines"]
+
+    subgraph MW["Middleware · raphi_server.py"]
+        TAUTH["TokenAuth:320 — RAPHI_API_KEY check"]
+        SANIT["sanitize_user_input:633 — injection → HTTP 400 (CP1)"]
+    end
+
+    subgraph HANDLER["Ask Handler · raphi_server.py:4617-4808"]
+        CLASS["classify_input_bucket — CP1\ngeneral / research / recommendation"]
+        TICKERS["_resolve_react_tickers:4587\nno ticker → INSUFFICIENT"]
+        RUNNER["_select_agentic_runner:4565 — live wrapper + live_policy()"]
+        GOV["apply_governance\nintent=agentic hard-coded\n⚠ recommendation branch never fires\n⚠ model_signals always empty on ReAct"]
+        OGUARD["_apply_agentic_output_guardrail:4808 — CP2\nllm_guardrails.validate_and_repair_response"]
+        EVLOG["_log_agentic_run:4772 → eval_runs.jsonl\n1598 rows; 4 agentic; eval passed 151/1279"]
+    end
+
+    GREET["Greeting response — no loop\n⚠ no output_guardrail key in response"]
+
+    subgraph REACT["ReAct Loop · react_loop.py:107 · RAPHI_REACT_LOOP=1 default"]
+        REASON["reason:146\nbuild_prompt → brain.generate → parse_step\nrequired_families → route_after_reason:661"]
+        ACT["act:505\nrefuse:408 (check_request — CP4 NOT wired)\n→ fetch:430 → record:438"]
+        FIN["finalize:536\ndecide → answer_text → grounding\nITERATION_CAP=8 · MAX_REQUESTS_PER_TURN=3"]
+    end
+
+    subgraph BRAINS["Brain · raphi/brain/"]
+        BFACT["factory.py:12 — RAPHI_BRAIN env"]
+        BCLAUDE["ClaudeBrain\nclaude-opus-4-8\n🔴 CREDIT EXHAUSTED\nevery live Ask fails"]
+        BQWEN["QwenBrain — :8080 untrained / :8081 trained\nRAPHI_BRAIN=qwen required\n⚠ trained model one-sided — all NOT_MATERIAL"]
+        BSCRIPT["ScriptedBrain\ntest / probe use only"]
+    end
+
+    subgraph EVPIPE["Evidence Pipeline · raphi/evidence/"]
+        RESOL["evidence_resolver.py:98\n_ROUTES dispatch · 30s timeout thread"]
+        ADAPT["adapters.py\nfiling_text / filing_search / debt_and_leverage\nnews (empty) / web_research (off)"]
+        CTOOL["tool_executor.py:140\ncall_tool → cache check → _call_tool → call_in_process"]
+        MCPS["raphi_mcp_server.py — 20 tools in-process\n⚠ stock_detail + sec_filings truncate at 8000 chars"]
+        EDLV["edgar_live.py\nsearch_filings / xbrl_fundamentals\nedgar_search_fulltext (fixed)"]
+        PIT["point_in_time.py:336\ndebt_as_of — XBRL bounded to as_of"]
+        YFIN["yfinance\nstock_detail / price_history\n⚠ Ticker.news returns empty list"]
+        NORM["normalizer.py\nnormalize_filing / _debt / _filing_search\n_news / _web / _tool → Evidence objects"]
+        SCR["screen.py\nguard_text:16 (CP3 retrieval gate)\nfind_duplicate:51 · numeric_conflicts:80"]
+        VALID["validity.py\nsubject_match:92 · EntailmentVerifier.judge:124\n⚠ EntailmentVerifier needs Claude Haiku key\nrule_on_elimination:174 / rule_on_support:209"]
+        DEC["decision.py:53\ndecide → CONCLUDED / WEIGHED / INSUFFICIENT"]
+    end
+
+    BROWSER -->|"POST /api/agentic/query/stream — UI only"| TAUTH
+    TAUTH --> SANIT
+    SANIT --> CLASS
+    CLASS -->|"general"| GREET
+    CLASS -->|"research / recommendation"| TICKERS
+    TICKERS -->|"no ticker → INSUFFICIENT"| EVLOG
+    TICKERS -->|"ticker found"| RUNNER
+    RUNNER --> GOV
+    GOV --> REACT
+
+    REASON --> BFACT
+    BFACT --> BCLAUDE
+    BFACT -.->|"RAPHI_BRAIN=qwen"| BQWEN
+    BFACT -.->|"RAPHI_BRAIN=scripted"| BSCRIPT
+    REASON -->|"needs evidence"| ACT
+    REASON -->|"done or iteration cap"| FIN
+
+    ACT --> RESOL
+    RESOL --> ADAPT
+    ADAPT --> CTOOL
+    CTOOL --> MCPS
+    MCPS --> EDLV
+    MCPS --> PIT
+    MCPS --> YFIN
+    CTOOL --> NORM
+    NORM --> SCR
+    SCR --> VALID
+    VALID -->|"ruling → back to reason"| REASON
+
+    FIN --> DEC
+    FIN --> OGUARD
+    OGUARD --> EVLOG
+    EVLOG -->|"SSE: step / token / done / error"| BROWSER
+
+    DEADZONE1["Dead: a2a_executor_v2.py — POST / → 405\nDead: backend/main.py — 22 routes, not imported\nDead: .claude/agents/ — 5 agents, A2A retired\nDead: citation_index.py — write broken (missing column)\nDead: raphi/tokenizer/ — not imported\nDead: knowledge_graph.py — neo4j pkg missing"]
+
+    class BROWSER,TAUTH,SANIT,CLASS,TICKERS,RUNNER,GOV,OGUARD,EVLOG active
+    class GREET active
+    class REASON,ACT,FIN,RESOL,ADAPT,CTOOL,MCPS,EDLV,PIT,NORM,SCR,VALID,DEC active
+    class BFACT active
+    class BCLAUDE broken
+    class BQWEN partial
+    class BSCRIPT partial
+    class YFIN partial
+    class DEADZONE1 dead
