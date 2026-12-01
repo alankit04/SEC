@@ -74,7 +74,9 @@ _POLICY_INSTRUCTIONS = _LIVE_INSTRUCTIONS.replace(
     "H1 <claim> [needs: <fact families>] [status: open]\nH2 <claim> [needs: <fact families>] [status: open]").replace(
     "Available evidence kinds:", "`needs` lists the fact families a quote must be about to rule the claim out; choose from:\n"
     + ", ".join(FAMILIES) + ".\nAn elimination counts only if the quote is verbatim, about one of those families, and an\n"
-    "independent check agrees that it refutes the claim. A quote about something else is rejected.\nAvailable evidence kinds:")
+    "independent check agrees that it refutes the claim. A quote about something else is rejected.\n"
+    "Strengthen a hypothesis again when a different source also supports it: a conclusion that\n"
+    "cannot be reached by elimination needs two independent filings or regulators, one with a figure.\nAvailable evidence kinds:")
 assert "[needs: <fact families>]" in _POLICY_INSTRUCTIONS and "independent check" in _POLICY_INSTRUCTIONS
 assert "up to 3" in _LIVE_INSTRUCTIONS
 

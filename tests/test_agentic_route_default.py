@@ -123,7 +123,7 @@ def test_no_valid_ticker_never_calls_the_brain(monkeypatch):
                           json={"query": "Compare XQZT and QQZY revenue trends"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["outcome"]["status"] == "UNCERTAIN"
+    assert data["outcome"]["status"] == "INSUFFICIENT"
     assert data["outcome"]["reason"] == "no_valid_ticker"
     assert data["outcome"]["survivors"] == []
     assert data["outcome"]["eliminated"] == []
@@ -148,8 +148,8 @@ def test_uncertain_run_exposes_outcome_and_prefix(react_default, monkeypatch):
                           json={"query": "Compare NVDA and AMD revenue trends"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["outcome"]["status"] == "UNCERTAIN"
-    assert data["outcome"]["reason"] == "multiple_open"
+    assert data["outcome"]["status"] == "INSUFFICIENT"
+    assert data["outcome"]["reason"] == "not_enough_support"
     assert "UNCERTAIN" not in data["final_answer"] and data["final_answer"].endswith(".")
 
 

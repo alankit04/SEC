@@ -21,13 +21,14 @@ from langgraph.graph import StateGraph, END
 from raphi.orchestrators.state import Hypothesis, WorkflowState
 from raphi.orchestrators.prompt_assembler import build_prompt, STOP_SEQUENCES
 from raphi.orchestrators.answer_text import (
-    fixed_weighed_answer, lone_survivor_answer, say_changes, say_evidence, say_requests,
-    uncertain_answer, weighed_answer, without_hypothesis_ids,
+    concluded_text, fixed_weighed_answer, insufficient_text, lone_survivor_answer, say_changes,
+    say_evidence, say_requests, uncertain_answer, weighed_answer, weighed_text, without_hypothesis_ids,
 )
 from raphi.orchestrators.transcript_parser import parse_step
 from raphi.orchestrators.grounding import (
     validate_elimination, validate_answer, grounding_set,
 )
+from raphi.orchestrators.decision import CONCLUDED, WEIGHED, decide
 from raphi.orchestrators.cp4_tool_gate import check_request
 from raphi.orchestrators.evidence_resolver import evidence_sources, resolve
 from raphi.orchestrators.validity import (
@@ -135,6 +136,13 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
            "pending_actions": [], "final_answer": None, "reprompt": "", "note": "",
            "noop_refunds": 0, "exhausted": set()}
 
+    def adds_support(hypothesis, upd) -> bool:
+        """A further source for a hypothesis already supported (live questions: the
+        decision rule counts independent supports)."""
+        return (policy is not None and hypothesis.status == "strengthened"
+                and upd.get("observation_id") in state.evidence
+                and upd.get("observation_id") not in hypothesis.supporting_ev)
+
     def reason(_: _Tick) -> _Tick:
         state.iteration += 1
         prompt = build_prompt(state)
@@ -223,8 +231,9 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
             if (hypothesis is not None
                     and upd.get("new_status", "") in hypothesis.VALID_STATUSES
                     and upd.get("new_status", "") == hypothesis.status):
-                saw_noop_update = True
-                continue
+                if not adds_support(hypothesis, upd):
+                    saw_noop_update = True
+                    continue
 
             if hyp_id in seen_update_ids:
                 reason = f"hypothesis {hyp_id} may only be updated once per reasoning step"
@@ -250,7 +259,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
                 rejected = True
                 continue
 
-            if not hypothesis.can_transition_to(new_status):
+            if not hypothesis.can_transition_to(new_status) and new_status != hypothesis.status:
                 reason = f"invalid hypothesis transition: {hypothesis.status!r} -> {new_status!r}"
                 state.rejections.append({"reason": "invalid_hypothesis_transition", "target": hyp_id})
                 ctx["reprompt"] = reason
@@ -299,7 +308,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
             if ok and policy is not None:
                 ruling = (rule_on_elimination(state, hypothesis, upd["observation_id"], upd.get("span", ""), policy)
                           if new_status == "eliminated"
-                          else rule_on_support(state, hypothesis, upd["observation_id"]))
+                          else rule_on_support(state, hypothesis, upd["observation_id"], upd.get("span", "")))
                 if ruling.log:
                     state.verifier_log.append(ruling.log)
                 if ruling.contradiction:
@@ -365,7 +374,10 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
             for said in say_changes(staged_hypotheses.values(), staged_updates):
                 tell(said)
             for hypothesis, new_status, observation_id, span in staged_updates:
-                hypothesis.transition_to(new_status, observation_id)
+                if new_status != hypothesis.status:
+                    hypothesis.transition_to(new_status, observation_id)
+                elif observation_id not in hypothesis.supporting_ev:
+                    hypothesis.supporting_ev.append(observation_id)
                 state.grounding_spans.setdefault(hypothesis.id, {}).setdefault(
                     new_status, {})[observation_id] = span
 
@@ -589,6 +601,23 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
 
         def lacks_required_anchor(observation_ids) -> bool:
             return is_materiality_question() and not has_quantitative_anchor(observation_ids)
+
+        if policy is not None:
+            decision = decide(state)
+            winner = decision.winner
+            if decision.status == CONCLUDED:
+                ok, _why = validate_answer(state)
+                usable = bool(ctx["final_answer"]) and ok and answer_references_survivor(ctx["final_answer"])
+                state.final_answer = concluded_text(state, winner, ctx["final_answer"] if usable else None)
+            elif decision.status == WEIGHED:
+                state.final_answer = weighed_text(state, winner)
+                state.add_uncertainty_flag("weighed_verdict")
+            else:
+                state.final_answer = insufficient_text(state, decision.reason)
+                state.add_uncertainty_flag(f"insufficient:{decision.reason}")
+            record_outcome(decision.status, decision.reason, ctx["final_answer"], basis=decision.status.lower())
+            state.outcome["winner"] = winner.id if winner is not None else None
+            return {"tick": state.iteration}
 
         if len(survivors) == 1 and eliminated:
             if ctx["final_answer"]:

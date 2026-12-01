@@ -3430,8 +3430,10 @@ function renderAgenticResult(data) {
   const status = outcome ? text(outcome.status) : '';
   const parts = [];
 
-  if (status === 'UNCERTAIN') {
+  if (status === 'UNCERTAIN' || status === 'INSUFFICIENT') {
     parts.push(`<div class="msg-uncertain" role="alert"><strong>Not settled</strong><span class="msg-uncertain-note">The evidence found does not support a conclusion.</span></div>`);
+  } else if (status === 'WEIGHED') {
+    parts.push(`<div class="msg-status-label">Weighed: alternatives not ruled out</div>`);
   } else if (status === 'CONCLUDED') {
     const basis = text(outcome.basis);
     const label = basis === 'weighed_mixed' ? 'Weighed: evidence is mixed'

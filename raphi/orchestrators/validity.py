@@ -206,10 +206,12 @@ def rule_on_elimination(state, hypothesis, obs_id: str, span: str, policy: Evide
     return Ruling(True, log=log)
 
 
-def rule_on_support(state, hypothesis, obs_id: str) -> Ruling:
+def rule_on_support(state, hypothesis, obs_id: str, span: str = "") -> Ruling:
     """Support for a hypothesis already ruled out is a contradiction: it reopens the
     question only if it is at least as strong as what ruled it out."""
     item = state.evidence.get(obs_id)
+    if item is not None and span and not span_grounded(span, item.passage):
+        return _no("ungrounded_strengthening", "quoted span not found in the evidence text (headers are not evidence)")
     if hypothesis.status != "eliminated" or item is None:
         return Ruling(True)
     refuters = [state.evidence[e] for e in hypothesis.contradicting_ev if e in state.evidence]

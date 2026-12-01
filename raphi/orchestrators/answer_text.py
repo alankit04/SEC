@@ -151,6 +151,122 @@ def fixed_weighed_answer(chosen, rivals) -> str:
             + " ".join(f"“{_clause(r.claim)}” has no grounded support." for r in rivals))
 
 
+# ── live decisions (raphi.orchestrators.decision) ─────────────────────────────
+
+def _label(state, obs_id: str) -> str:
+    sources = state.evidence_sources.get(obs_id) or []
+    if sources:
+        return sources[0]["label"]
+    return _KIND_WORDS.get((state.evidence_status.get(obs_id) or {}).get("kind"), "evidence")
+
+
+def without_evidence_ids(text: str, state) -> str:
+    """The reader sees which source it was, never an internal id."""
+    text = re.sub(r"\[?\bcites?:\s*((?:ev_\d+[,\s]*)+)\]?", r"(\1)", text or "", flags=re.IGNORECASE)
+    text = re.sub(r"\bev_\d+\b", lambda m: _label(state, m.group(0)), text)
+    return re.sub(r"\bobs=", "", text)
+
+
+def _quoted(state, hypothesis, status: str) -> list[tuple[int, str]]:
+    spans = state.grounding_spans.get(hypothesis.id, {}).get(status, {})
+    out = []
+    for obs, span in spans.items():
+        item = state.evidence.get(obs)
+        dated = ", not the latest period" if item is not None and item.status == "stale" else ""
+        out.append((item.source.tier if item is not None else 9, f"{show_quote(span)} ({_label(state, obs)}{dated})"))
+    return sorted(out)
+
+
+def _disagreements(state, hypotheses) -> list[str]:
+    lines = []
+    for c in state.conflicts:
+        a, b = c["evidence"]
+        values = [f"{_number(v)} ({_label(state, o)}, {p})" for v, o, p in zip(c["values"], c["evidence"], c["periods"])]
+        settled = (f"I used {_label(state, c['winner'])}, the {'stronger source' if c['resolved_by'] == 'higher_tier' else 'later figure'}."
+                   if c["winner"] else "This is not resolved.")
+        lines.append(f"- Sources disagree on {c['fact'].replace('_', ' ')}: {values[0]} against {values[1]}. {settled}")
+    for c in state.contradictions:
+        h = next((x for x in hypotheses if x.id == c["hypothesis"]), None)
+        if h is not None:
+            lines.append(f"- Sources point both ways on whether “{_clause(h.claim)}”"
+                         f"{'; the stronger source was followed' if c['resolved'] else '; this is not resolved'}.")
+    return list(dict.fromkeys(lines))
+
+
+def concluded_text(state, winner, brain_answer: str | None) -> str:
+    ruled_out = [h for h in state.hypotheses if h.status == "eliminated"]
+    parts = [brain_answer] if brain_answer else [_sentence(winner.claim) + " It is the one explanation the evidence leaves standing."]
+    parts.append("Ruled out:\n\n" + "\n".join(
+        f"- {_sentence(h.claim)} Evidence: " + "; ".join(q for _, q in _quoted(state, h, "eliminated")) for h in ruled_out))
+    for_it = [q for _, q in _quoted(state, winner, "strengthened")]
+    if for_it and not brain_answer:
+        parts.append("Evidence for it: " + "; ".join(for_it) + ".")
+    return _finish(parts, state)
+
+
+def weighed_text(state, winner) -> str:
+    rivals = [h for h in state.hypotheses if h is not winner and h.status != "eliminated"]
+    parts = ["The evidence points to this, without ruling the alternatives out: " + _sentence(winner.claim),
+             "Evidence: " + "; ".join(q for _, q in _quoted(state, winner, "strengthened")) + "."]
+    against = [(*q, h) for h in rivals for q in _quoted(state, h, "strengthened")[:1]]
+    if against:
+        _, quote, rival = min(against, key=lambda a: a[0])
+        parts.append(f"Strongest evidence the other way, that {_lower_first(_clause(rival.claim))}: {quote}.")
+    else:
+        parts.append("I found no evidence for the alternatives: "
+                     + "; ".join(_lower_first(_clause(h.claim)) for h in rivals) + ".")
+    ruled_out = [h for h in state.hypotheses if h.status == "eliminated"]
+    if ruled_out:
+        parts.append("Ruled out:\n\n" + "\n".join(
+            f"- {_sentence(h.claim)} Evidence: " + "; ".join(q for _, q in _quoted(state, h, "eliminated")) for h in ruled_out))
+    return _finish(parts, state)
+
+
+_WHY_SHORT = {
+    "no_survivors": "The evidence contradicted every explanation I considered.",
+    "no_hypotheses": "I could not set out explanations to test.",
+    "nothing_eliminated": "I had only one explanation and nothing that rules an alternative out.",
+    "several_well_supported": "More than one explanation is well supported, and nothing settles between them.",
+    "not_enough_support": "No explanation has two independent company or regulator sources behind it, including a figure.",
+    "unresolved_contradiction": "Sources of equal standing contradict each other.",
+}
+
+
+def insufficient_text(state, reason: str) -> str:
+    subject = _join(list(state.validated_tickers)) if state.validated_tickers else "this question"
+    parts = [f"There isn't enough evidence to answer this for {subject}. {_WHY_SHORT.get(reason, '')}".strip()]
+    known = []
+    for h in state.hypotheses:
+        if h.status == "strengthened":
+            known.append(f"- Some support: {_sentence(h.claim)} Evidence: " + "; ".join(q for _, q in _quoted(state, h, "strengthened")))
+        elif h.status == "eliminated":
+            known.append(f"- Ruled out: {_sentence(h.claim)} Evidence: " + "; ".join(q for _, q in _quoted(state, h, "eliminated")))
+    parts.append("What is known:\n\n" + ("\n".join(known) if known else "- Nothing I found supports or rules out an explanation."))
+    missing = []
+    for h in state.hypotheses:
+        if h.status != "eliminated":
+            about = _join([n.replace("_", " ") for n in h.needs[:4]]) if h.needs else "it"
+            missing.append(f"- Evidence that settles whether {_lower_first(_clause(h.claim))} (on {about}).")
+    failed = list(dict.fromkeys(_KIND_WORDS.get(v.get("kind"), "evidence") for v in state.evidence_status.values()
+                                if v.get("status") == "unavailable"))
+    if failed:
+        missing.append(f"- I found nothing usable in: {_join(failed)}.")
+    parts.append("What is missing:\n\n" + ("\n".join(missing) if missing else "- A clearer question to test."))
+    return _finish(parts, state)
+
+
+def _lower_first(text: str) -> str:
+    return text[:1].lower() + text[1:] if len(text) > 1 and text[1:2].islower() and text.split()[0].lower() in (
+        "the", "a", "an", "its", "disclosed", "there", "no", "some", "any") else text
+
+
+def _finish(parts: list[str], state) -> str:
+    disagree = _disagreements(state, state.hypotheses)
+    if disagree:
+        parts = [*parts, "\n".join(disagree)]
+    return without_evidence_ids(without_hypothesis_ids("\n\n".join(parts), state.hypotheses), state)
+
+
 # ── progress, in words ───────────────────────────────────────────────────────
 
 _ASKING = {"filing_disclosure": "Reading {s}'s filings for: {f}",

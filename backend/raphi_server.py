@@ -4693,9 +4693,9 @@ def _run_agentic(clean_query: str, req: AgenticQueryRequest, request: Request, *
                     "the company or its stock ticker."
                 ),
             )
-            state.add_uncertainty_flag("uncertain:no_valid_ticker")
+            state.add_uncertainty_flag("insufficient:no_valid_ticker")
             state.outcome = {
-                "status": "UNCERTAIN",
+                "status": "INSUFFICIENT",
                 "reason": "no_valid_ticker",
                 "survivors": [],
                 "eliminated": [],
