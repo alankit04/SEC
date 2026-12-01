@@ -30,7 +30,10 @@ from raphi.orchestrators.grounding import (
 )
 from raphi.orchestrators.cp4_tool_gate import check_request
 from raphi.orchestrators.evidence_resolver import evidence_sources, resolve
-from raphi.brain.factory import get_brain
+from raphi.orchestrators.validity import (
+    FAMILIES, EntailmentVerifier, EvidencePolicy, required_families, rule_on_elimination, rule_on_support,
+)
+from raphi.brain.factory import get_brain, get_verifier_brain
 from raphi.evidence import screen
 from raphi.evidence.normalizer import described
 
@@ -95,9 +98,16 @@ class RunCancelled(Exception):
     """Raised by an on_event callback to stop a run nobody is waiting for."""
 
 
-def run_react_loop(query: str, *, brain=None, verifier=None,
+def live_policy() -> EvidencePolicy:
+    """The rules every user-facing question runs under."""
+    return EvidencePolicy(verifier=EntailmentVerifier(get_verifier_brain()))
+
+
+def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePolicy | None = None,
                    history=None, user_context=None, on_event=None) -> WorkflowState:
-    """`on_event({"text": ...})` receives plain-language progress as it happens."""
+    """`on_event({"text": ...})` receives plain-language progress as it happens.
+    `policy` governs live questions (see raphi.orchestrators.validity). Fixed-answer
+    training and exam runs pass `verifier` instead and keep the rules they were built with."""
     def tell(text: str) -> None:
         if on_event is not None:
             on_event({"text": text})
@@ -115,6 +125,9 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             if spec.get("label"):
                 state.hypothesis_labels[str(spec["id"])] = str(spec["label"])
         state.fixed_hypotheses = True
+    if state.fixed_hypotheses:
+        policy = None
+    state.strict = policy is not None
 
     the_brain = brain or get_brain()
     state.brain_descriptor = getattr(the_brain, "descriptor", "")
@@ -184,6 +197,15 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 ctx["reprompt"] = reason
                 rejected = True
                 continue
+            if policy is not None:
+                hypothesis.needs = required_families(hypothesis.claim, hypothesis.needs)
+                if not hypothesis.needs:
+                    state.rejections.append({"reason": "no_fact_families", "target": hypothesis.id})
+                    ctx["reprompt"] = (f"{hypothesis.id} does not say what would rule it out. Declare it as: "
+                                       f"{hypothesis.id} <claim> [needs: <families>] [status: open], choosing "
+                                       f"from: {', '.join(FAMILIES)}")
+                    rejected = True
+                    continue
             staged_hypotheses[hypothesis.id] = hypothesis
             available_hypotheses[hypothesis.id] = hypothesis
 
@@ -274,7 +296,20 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                                    "evidence that refutes the claim")
                 rejected = True
                 continue
-            if (ok and new_status == "eliminated" and ctx["verifier"] is not None
+            if ok and policy is not None:
+                ruling = (rule_on_elimination(state, hypothesis, upd["observation_id"], upd.get("span", ""), policy)
+                          if new_status == "eliminated"
+                          else rule_on_support(state, hypothesis, upd["observation_id"]))
+                if ruling.log:
+                    state.verifier_log.append(ruling.log)
+                if ruling.contradiction:
+                    state.contradictions.append(ruling.contradiction)
+                if not ruling.ok:
+                    state.rejections.append({"reason": ruling.reason, "target": hyp_id})
+                    ctx["reprompt"] = ruling.message
+                    rejected = True
+                    continue
+            if (ok and new_status == "eliminated" and policy is None and ctx["verifier"] is not None
                     and not ctx["verifier"].verify(hypothesis.claim,
                                                    state.observations[upd["observation_id"]],
                                                    upd.get("span", ""))):
@@ -406,7 +441,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 "status": "unavailable", "reason": resolved.unavailable.reason,
                 "kind": req.kind, "subject": req.subject, **unused,
             }
-            if resolved.unavailable.reason == "no_matching_passage":
+            if resolved.unavailable.reason == "no_matching_passage" and policy is None:
                 # The source was retrieved; only this focus matched nothing, so a
                 # different focus on the same subject may still resolve.
                 ctx["exhausted"].add((req.kind, req.subject, _normalize_focus(req.focus)))
@@ -618,4 +653,6 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         app.invoke({"tick": 0}, {"recursion_limit": 50})
     finally:
         _total_timings(state.timings, started)
+        state.timings["verifier_calls"] = len(state.verifier_log)
+        state.timings["verifier_ms"] = sum(v.get("ms", 0) for v in state.verifier_log)
     return state

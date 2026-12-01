@@ -104,6 +104,7 @@ class Hypothesis:
     status: str = "open"            # "open" | "eliminated" | "strengthened"
     supporting_ev: List[str] = field(default_factory=list)
     contradicting_ev: List[str] = field(default_factory=list)
+    needs: List[str] = field(default_factory=list)   # fact families a quote must be about to eliminate it
 
     # Display order for prompts and reprompts; VALID_STATUSES is derived from it.
     STATUS_ORDER: ClassVar[tuple[str, ...]] = ("open", "eliminated", "strengthened")
@@ -208,6 +209,9 @@ class WorkflowState:
     # text from a source it already had was merged under it.
     observation_log: list = field(default_factory=list)
     conflicts: list = field(default_factory=list)   # figures that disagree (see raphi.evidence.screen)
+    strict: bool = False   # an EvidencePolicy governs this run (live questions)
+    contradictions: list = field(default_factory=list)   # evidence for and against one hypothesis
+    verifier_log: list = field(default_factory=list)     # every entailment decision
     evidence_sources: dict = field(default_factory=dict)   # observation id -> [{label, url}]
     # hypothesis id -> status -> {observation id: the verbatim quote accepted for it}
     grounding_spans: dict = field(default_factory=dict)

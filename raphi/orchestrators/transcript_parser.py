@@ -15,6 +15,7 @@ _HYP_ANY_RE = re.compile(r"^(H\d+)\s+(.*?)\s*\[status:\s*([^\]]*?)\s*\]\s*$")
 # Anything that looks like a status update: "H2 [..." or "H2 -> ..." / "H2 → ...".
 _UPD_SHAPED_RE = re.compile(r"^(H\d+)\s*(\[|->|→)")
 _ARROW_STATUS_RE = re.compile(r"^H\d+\s*(?:->|→)\s*(\S+)")
+_NEEDS_RE = re.compile(r"\s*\[needs:\s*([^\]]*)\]", re.IGNORECASE)
 _LINE_LIMIT = 200
 
 
@@ -80,8 +81,11 @@ def parse_step(text: str) -> ReasonStep:
         m = _HYP_ANY_RE.match(line)
         if m:
             hyp_id, claim, status = m.group(1), m.group(2), m.group(3)
+            needs = _NEEDS_RE.search(claim)
+            claim = _NEEDS_RE.sub("", claim).strip()
+            families = [n.strip().lower() for n in needs.group(1).split(",") if n.strip()] if needs else []
             try:
-                hypotheses.append(Hypothesis(id=hyp_id, claim=claim, status=status))
+                hypotheses.append(Hypothesis(id=hyp_id, claim=claim, status=status, needs=families))
             except ValueError:
                 parse_errors.append(_parse_error("invalid_status", hyp_id, status, line))
             continue

@@ -28,6 +28,7 @@ Run:
 """
 
 import asyncio
+import functools
 import json
 import logging
 import math
@@ -4532,8 +4533,12 @@ def _select_agentic_runner():
     RAPHI_REACT_LOOP is set to a false value."""
     global _legacy_agentic_runner_warned
     if _react_loop_enabled():
-        from raphi.orchestrators.react_loop import run_react_loop
-        return run_react_loop
+        from raphi.orchestrators.react_loop import live_policy, run_react_loop
+
+        @functools.wraps(run_react_loop)
+        def live(*args, **kwargs):
+            return run_react_loop(*args, policy=live_policy(), **kwargs)
+        return live
     if not _legacy_agentic_runner_warned:
         _legacy_agentic_runner_warned = True
         logger.warning(
@@ -4733,7 +4738,7 @@ def _log_agentic_run(state, request: Request) -> None:
             model_path="agentic", provider_path=state.brain_descriptor,
             latency_ms=state.timings.get("total_ms", 0), timings=state.timings,
             outcome=state.outcome, trajectory=serialize_trajectory(state),
-            brain_descriptor=state.brain_descriptor))
+            brain_descriptor=state.brain_descriptor, verifier_log=state.verifier_log))
     except Exception as exc:
         logger.warning("agentic run record not written: %r", exc)
 

@@ -49,8 +49,9 @@ def _content(prompt: str):
 
 class ClaudeBrain:
     def __init__(self, model: str = "claude-opus-4-8",
-                 descriptor: str = "anthropic/claude-opus-4-8"):
+                 descriptor: str = "anthropic/claude-opus-4-8", effort: str | None = None):
         self._model = model
+        self._effort = effort
         self.descriptor = descriptor
 
     def generate(self, prompt: str, stops: list[str], *,
@@ -70,6 +71,7 @@ class ClaudeBrain:
                 max_tokens=max_tokens,
                 stop_sequences=stops or None,
                 messages=[{"role": "user", "content": _content(prompt)}],
+                **({"output_config": {"effort": self._effort}} if self._effort else {}),
             )
             text = "".join(getattr(block, "text", "") for block in msg.content)
             reason = "stop_sequence" if msg.stop_reason == "stop_sequence" else (
