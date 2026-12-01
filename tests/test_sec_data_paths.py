@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -11,8 +12,9 @@ def test_sec_data_uses_data_directory_and_all_quarters():
     sec = SECData(root)
 
     assert sec.base == root / "data"
-    assert "2024q4" in QUARTERS
-    assert len(QUARTERS) == 16
+    on_disk = sorted(d.name for d in (root / "data").iterdir()
+                     if d.is_dir() and re.fullmatch(r"\d{4}q[1-4]", d.name))
+    assert QUARTERS == on_disk
 
 
 def test_company_tickers_json_drives_cik_lookup():

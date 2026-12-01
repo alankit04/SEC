@@ -82,7 +82,7 @@ class AutonomyController:
         self._load()
 
     def _ensure_dir(self) -> None:
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        self.policy_file.parent.mkdir(parents=True, exist_ok=True)
 
     def _load(self) -> None:
         if not self.policy_file.exists():
@@ -609,7 +609,7 @@ class AutonomousMonitorManager:
         self._load()
 
     def _ensure_dir(self) -> None:
-        AUTONOMY_DIR.mkdir(parents=True, exist_ok=True)
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
 
     def _load(self) -> None:
         if not self.state_file.exists():

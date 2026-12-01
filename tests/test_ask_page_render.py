@@ -260,3 +260,29 @@ def test_send_chat_calls_agentic_query(html_source):
     assert "getReader" not in send_chat
     assert "ticker" not in send_chat.split("JSON.stringify(", 1)[1].split(")", 1)[0]
     assert "clearInterval" in send_chat
+
+
+def _sourced_payload(url="https://www.sec.gov/Archives/edgar/data/1/2/duk.htm"):
+    p = _uncertain_payload()
+    p["evidence_sources"] = {"ev_1": [{"label": "DUK 10-K filed 2026-02-26", "url": url}],
+                             "ev_9": [{"label": "unused", "url": "https://example.com/unused"}]}
+    return p
+
+
+def test_evidence_used_by_the_conclusion_links_to_its_source(render_js, tmp_path):
+    html = _render(render_js, _sourced_payload(), tmp_path)
+    assert 'href="https://www.sec.gov/Archives/edgar/data/1/2/duk.htm"' in html
+    assert "DUK 10-K filed 2026-02-26" in html and 'rel="noopener noreferrer"' in html
+    assert "example.com/unused" not in html   # fetched but not used
+
+
+@pytest.mark.parametrize("url", ["javascript:alert(1)", "http://x.test/", 'data:text/html,x', ""])
+def test_unsafe_source_links_are_not_rendered(render_js, tmp_path, url):
+    assert "agentic-sources" not in _render(render_js, _sourced_payload(url), tmp_path)
+
+
+def test_source_labels_and_urls_are_escaped(render_js, tmp_path):
+    p = _sourced_payload('https://x.test/"onmouseover="alert(1)')
+    p["evidence_sources"]["ev_1"][0]["label"] = XSS_IMG
+    html = _render(render_js, p, tmp_path)
+    assert XSS_IMG not in html and '"onmouseover="' not in html

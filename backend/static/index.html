@@ -3438,6 +3438,22 @@ function renderAgenticResult(data) {
   parts.push(renderProfessionalResponse(answer));
 
   const hypotheses = Array.isArray(d.hypotheses) ? d.hypotheses : [];
+
+  // Links for the evidence the conclusion rests on: cited in the answer, or used to
+  // change a hypothesis. Only https links are rendered.
+  const sources = (d.evidence_sources && typeof d.evidence_sources === 'object') ? d.evidence_sources : {};
+  const used = new Set(answer.match(/\bev_\d+\b/g) || []);
+  hypotheses.forEach(h => {
+    [].concat((h && h.supporting_ev) || [], (h && h.contradicting_ev) || []).forEach(id => used.add(id));
+  });
+  const sourceItems = Object.keys(sources).filter(id => used.has(id)).flatMap(id =>
+    (Array.isArray(sources[id]) ? sources[id] : [])
+      .filter(s => s && /^https:\/\//i.test(text(s.url)))
+      .map(s => `<li><code>${escapeHtml(id)}</code> <a href="${escapeHtml(text(s.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text(s.label))}</a></li>`));
+  if (sourceItems.length) {
+    parts.push(`<div class="agentic-hypotheses agentic-sources"><div class="agentic-section-title">Sources</div><ul>${sourceItems.join('')}</ul></div>`);
+  }
+
   if (hypotheses.length) {
     const items = hypotheses.map(h => {
       const hyp = (h && typeof h === 'object') ? h : {};

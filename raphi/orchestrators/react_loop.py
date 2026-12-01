@@ -22,7 +22,7 @@ from raphi.orchestrators.grounding import (
     validate_elimination, validate_answer, grounding_set,
 )
 from raphi.orchestrators.cp4_tool_gate import check_request
-from raphi.orchestrators.evidence_resolver import resolve
+from raphi.orchestrators.evidence_resolver import evidence_sources, resolve
 from raphi.brain.factory import get_brain
 from backend.retrieval_guardrail import screen_retrieval_result
 
@@ -339,6 +339,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
             state.observations[obs_id] = screened.get("text", resolved.observation_text)
             state.retrieval_results[obs_id] = resolved.packets
+            state.evidence_sources[obs_id] = evidence_sources(resolved.packets)
             # Metadata-only records are shown to the brain (they guide the next
             # request) but never ground a status change; they do not exhaust the kind.
             state.evidence_status[obs_id] = {

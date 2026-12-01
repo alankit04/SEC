@@ -200,6 +200,7 @@ class WorkflowState:
     # obs_id -> {"status","kind","subject",...}; status is "ok", "unavailable" or
     # "metadata_only" (filing records only, no filing text: never grounds a status change)
     evidence_status: dict = field(default_factory=dict)
+    evidence_sources: dict = field(default_factory=dict)   # observation id -> [{label, url}]
     brain_descriptor: str = ""
     # Point-in-time bound (YYYY-MM-DD) set by the run, never by the brain: when
     # present, evidence is limited to what existed on or before this date.

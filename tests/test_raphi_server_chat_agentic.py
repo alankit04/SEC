@@ -195,7 +195,9 @@ def test_chat_fallback_runs_local_specialist_context(monkeypatch):
     assert "Reasoning plan prepared" in body
     assert "@sec-researcher loaded local SEC filing history" in body
     assert "@gnn-influence checked graph status" in body
-    assert "local fallback response" in body
+    # The fake model answer carries no citations, so the strict gate must withhold it.
+    assert "local fallback response" not in body
+    assert "Policy block: strict quality requirements were not satisfied" in body
     assert "Reflection found gaps" in body
     assert fake_memory.last["metadata"]["agentic"] is False
 

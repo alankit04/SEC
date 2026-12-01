@@ -9,7 +9,9 @@ or a cover page dressed up as evidence."""
 from __future__ import annotations
 
 import logging
+import os
 import re
+import threading
 from dataclasses import dataclass, field
 
 from raphi.orchestrators.tool_executor import call_tool
@@ -57,7 +59,7 @@ _RECORDS_NOTE = "Records are filing metadata only; filing text was not retrieved
 UNAVAILABLE_REASONS = frozenset({
     "no_filings", "filing_not_identifiable", "fetch_failed", "no_filing_text",
     "no_matching_passage", "tool_error", "empty_result", "unknown_kind",
-    "not_point_in_time",
+    "not_point_in_time", "timed_out",
 })
 
 # Point-in-time lookback windows (days before state.as_of). 400 days reaches the
@@ -346,6 +348,45 @@ def _pick_filing(filings: list[dict]) -> dict | None:
     return filings[0] if filings else None
 
 
+def _filing_url(record: dict) -> str:
+    """The filing document itself; else its folder; else EDGAR's filing list."""
+    folder = str(record.get("documents_url") or "")
+    doc = str(record.get("primary_doc") or "")
+    if folder and doc:
+        return folder.rstrip("/") + "/" + doc
+    return folder or str(record.get("sec_url") or "")
+
+
+def evidence_sources(packets: list) -> list[dict]:
+    """[{label, url}] a reader can open to check the evidence (https only)."""
+    sources: list[dict] = []
+
+    def add(label: str, url) -> None:
+        url = str(url or "")
+        if url.startswith("https://") and all(s["url"] != url for s in sources):
+            sources.append({"label": label.strip(), "url": url})
+
+    def add_record(rec: dict, ticker: str) -> None:
+        label = f"{rec.get('ticker') or ticker} {_format_record({'form': rec.get('form'), 'filed': rec.get('filed')})}"
+        if rec.get("document"):
+            label += f", {rec['document']}"
+        add(label, rec.get("url") or _filing_url(rec))
+
+    for packet in packets or []:
+        if not isinstance(packet, dict):
+            continue
+        ticker = str(packet.get("ticker") or "")
+        if _is_record(packet):
+            add_record(packet, ticker)
+        if packet.get("quote_url"):
+            add(f"{ticker} on Yahoo Finance", packet["quote_url"])
+        for value in packet.values():
+            if _is_record_list(value):
+                for rec in value[:_RECORDS_SHOWN]:
+                    add_record(rec, ticker)
+    return sources
+
+
 def _resolve_filing(request, as_of: str | None = None) -> ResolvedEvidence:
     kind, subject = "filing_disclosure", request.subject
     if as_of:
@@ -417,8 +458,7 @@ def _resolve_filing(request, as_of: str | None = None) -> ResolvedEvidence:
     packet = {
         "ticker": subject, "form": chosen.get("form"),
         "filed": chosen.get("filed"), "accession": chosen.get("accession"),
-        "url": (exhibit["url"] if exhibit
-                else chosen.get("sec_url") or chosen.get("documents_url", "")),
+        "url": exhibit["url"] if exhibit else _filing_url(chosen),
         "source_type": "sec", "raw_excerpt": passages,
     }
     if exhibit:
@@ -512,7 +552,40 @@ def _is_metadata_only(result) -> bool:
     return has_records
 
 
+DEFAULT_TIMEOUT_S = 30.0
+
+
+def evidence_timeout_s() -> float:
+    try:
+        value = float(os.environ.get("RAPHI_EVIDENCE_TIMEOUT_S", "") or DEFAULT_TIMEOUT_S)
+    except ValueError:
+        return DEFAULT_TIMEOUT_S
+    return value if value > 0 else DEFAULT_TIMEOUT_S
+
+
 def resolve(request, state) -> ResolvedEvidence:
+    """Fetch the evidence, bounded in time: a hung source becomes EVIDENCE UNAVAILABLE.
+    The abandoned fetch is left on a daemon thread, which cannot block shutdown."""
+    limit, box = evidence_timeout_s(), {}
+
+    def work() -> None:
+        try:
+            box["result"] = _resolve(request, state)
+        except BaseException as exc:   # re-raised below, on the caller's thread
+            box["error"] = exc
+
+    worker = threading.Thread(target=work, name=f"evidence-{request.kind}", daemon=True)
+    worker.start()
+    worker.join(limit)
+    if "error" in box:
+        raise box["error"]
+    if "result" in box:
+        return box["result"]
+    return _unavailable(request.kind, request.subject, "timed_out",
+                        f"the source did not answer within {limit:g} seconds")
+
+
+def _resolve(request, state) -> ResolvedEvidence:
     if request.kind not in EVIDENCE_KINDS:
         return _unavailable(request.kind, request.subject, "unknown_kind",
                             f"evidence type {request.kind!r} is not in the evidence ontology")

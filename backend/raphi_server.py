@@ -551,7 +551,7 @@ def _build_company_name_lookup() -> dict[str, str]:
         if _COMPANY_NAME_LOOKUP is not None:
             return _COMPANY_NAME_LOOKUP
 
-        by_name: dict[str, set[str]] = {}
+        by_name: dict[str, dict[str, str]] = {}   # name -> {ticker: company id}, in file order
         try:
             source_file = COMPANY_TICKERS_FILE if COMPANY_TICKERS_FILE.exists() else (BASE / "company_tickers.json")
             if source_file.exists():
@@ -560,7 +560,9 @@ def _build_company_name_lookup() -> dict[str, str]:
                 rows = raw.values() if isinstance(raw, dict) else raw
                 for row in rows:
                     ticker = str(row.get("ticker", "")).strip().upper()
-                    title = str(row.get("title", "")).strip()
+                    # SEC titles may end in a state tag: "BANK OF AMERICA CORP /DE/"
+                    title = _re.sub(r"\s*/[^/]*/?\s*$", "", str(row.get("title", ""))).strip()
+                    company = str(row.get("cik_str") or row.get("cik") or ticker)
                     if not ticker or not title or not _is_known_ticker(ticker):
                         continue
 
@@ -571,7 +573,7 @@ def _build_company_name_lookup() -> dict[str, str]:
                     for candidate in candidates:
                         if len(candidate) < 3:
                             continue
-                        by_name.setdefault(candidate, set()).add(ticker)
+                        by_name.setdefault(candidate, {})[ticker] = company
         except Exception:
             by_name = {}
 
@@ -579,11 +581,14 @@ def _build_company_name_lookup() -> dict[str, str]:
             for raw_name in (identity.get("current_name", ""), identity.get("former_name", "")):
                 for candidate in (_normalize_company_text(raw_name), _simplify_company_name(raw_name)):
                     if len(candidate) >= 3:
-                        by_name.setdefault(candidate, set()).add(ticker)
+                        by_name.setdefault(candidate, {})[ticker] = ticker
 
         resolved: dict[str, str] = {}
         for name, tickers in by_name.items():
-            if len(tickers) == 1:
+            # One company, possibly with several share classes: use the first listed
+            # (the SEC file is ordered by size). A name shared by different companies
+            # is ambiguous and stays unresolved.
+            if len(set(tickers.values())) == 1 or len(tickers) == 1:
                 resolved[name] = next(iter(tickers))
 
         _COMPANY_NAME_LOOKUP = resolved
@@ -605,6 +610,38 @@ def _extract_ticker_from_company_text(text: str) -> str | None:
             if ticker and _is_known_ticker(ticker):
                 return ticker
     return None
+
+
+_GREETING_WORDS = {"hello", "hi", "hey", "thanks", "thank", "welcome", "ok", "okay"}
+
+
+def _company_mentions(text: str) -> list[tuple[str, str]]:
+    """(ticker, matched phrase) for each company named in the text, in order; longest
+    names win. A one-word name must be capitalised, so "gap" or "target" in an ordinary
+    sentence is not read as a company."""
+    from raphi.orchestrators.planner import FALSE_TICKER_WORDS
+
+    lookup = _build_company_name_lookup()
+    raw = _re.findall(r"[A-Za-z0-9]+(?:['\u2019]s\b)?", str(text or ""))
+    words = [_re.sub(r"['\u2019]s$", "", w) for w in raw]
+    mentions: list[tuple[str, str]] = []
+    i = 0
+    while i < len(words):
+        for width in range(min(8, len(words) - i), 0, -1):
+            phrase = " ".join(words[i:i + width]).lower()
+            ticker = lookup.get(phrase)
+            if not ticker:
+                continue
+            if width == 1 and (words[i].islower() or words[i].upper() in FALSE_TICKER_WORDS
+                               or words[i].lower() in _GREETING_WORDS
+                               or (words[i].isupper() and _is_known_ticker(words[i]))):
+                continue   # ordinary word, or a ticker symbol typed as a ticker
+            mentions.append((ticker, phrase))
+            i += width
+            break
+        else:
+            i += 1
+    return mentions
 
 
 def _sanitize_ticker_list(values: list[str]) -> list[str]:
@@ -704,14 +741,21 @@ def _register_ticker_for_agentic_analysis(ticker: str, user_scope: str = "global
         else:
             _save_settings_for_scope(settings, user_scope)
 
-    universe = _gnn_universe(ticker, requested=watchlist, user_scope=user_scope)
     result = {
         "ticker": ticker,
         "added_to_watchlist": added,
-        "universe": universe,
+        "universe": [ticker],
         "gnn_added": False,
         "gnn_status": {},
     }
+    try:
+        universe = _gnn_universe(ticker, requested=watchlist, user_scope=user_scope)
+    except HTTPException as exc:
+        # A new user's first ticker: no peers to build a graph from yet. The graph
+        # signal is optional, so the request continues without it.
+        result["gnn_error"] = str(exc.detail)
+        return result
+    result["universe"] = universe
     try:
         gnn.ensure_trained(universe)
         status = gnn.status()
@@ -4500,14 +4544,20 @@ def _select_agentic_runner():
 
 
 def _resolve_react_tickers(query: str, user_ctx: dict) -> list[str]:
-    """Candidate tickers from the query (plus any provided_tickers), kept only if
-    they validate by pure lookup — no onboarding/registration — de-duplicated in
+    """Candidate tickers from the query — company names first, then ticker symbols (plus
+    any provided_tickers) — kept only if they validate by pure lookup — no onboarding/registration — de-duplicated in
     order and capped, so the CP4 gate can admit evidence requests for them."""
     from raphi.memory import ticker_registry as _ticker_registry
     from raphi.orchestrators.planner import extract_tickers
 
+    mentions = _company_mentions(query)
+    # Words already read as part of a company name are not ticker symbols ("DUKE").
+    name_words = {w.upper() for _, phrase in mentions for w in phrase.split()}
+    symbols = [c for c in extract_tickers(query, user_ctx)
+               if str(c).upper() not in name_words
+               or str(c).upper() in (user_ctx or {}).get("provided_tickers", [])]
     validated: list[str] = []
-    for candidate in extract_tickers(query, user_ctx):
+    for candidate in [*(t for t, _ in mentions), *symbols]:
         ticker = str(candidate or "").strip().upper()
         if not ticker or ticker in validated:
             continue
@@ -4537,7 +4587,8 @@ async def agentic_query(req: AgenticQueryRequest):
     # enters the agentic loop, so it cannot produce a Perceive→Plan→Execute state
     # dump. The natural-language response handler is a separate plane; this is an
     # interim placeholder reply.
-    if classify_input_bucket(clean_query) == "general":
+    # A question that names a listed company is finance even without a finance keyword.
+    if classify_input_bucket(clean_query) == "general" and not _company_mentions(clean_query):
         import uuid
 
         from raphi.orchestrators.state import WorkflowState
