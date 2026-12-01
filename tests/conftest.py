@@ -18,6 +18,7 @@ os.environ.setdefault("RAPHI_LEGACY_CHAT_AGENTIC", "1")
 for _key in ("ANTHROPIC_API_KEY", "FIRECRAWL_API_KEY", "CITATION_DATABASE_URL"):
     os.environ.pop(_key, None)
 os.environ["NEO4J_URI"] = "http://127.0.0.1:1"
+os.environ["RAPHI_EVIDENCE_CACHE"] = "0"   # results never carry over between tests
 
 # ── write guard: no test may write to RAPHI's real runtime data ──────────────
 _ROOT = str(Path(__file__).resolve().parents[1])

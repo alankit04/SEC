@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict
 
 from langgraph.graph import StateGraph, END
@@ -19,8 +20,8 @@ from langgraph.graph import StateGraph, END
 from raphi.orchestrators.state import Hypothesis, WorkflowState
 from raphi.orchestrators.prompt_assembler import build_prompt, STOP_SEQUENCES
 from raphi.orchestrators.answer_text import (
-    fixed_weighed_answer, lone_survivor_answer, uncertain_answer, weighed_answer,
-    without_hypothesis_ids,
+    fixed_weighed_answer, lone_survivor_answer, say_changes, say_evidence, say_requests,
+    uncertain_answer, weighed_answer, without_hypothesis_ids,
 )
 from raphi.orchestrators.transcript_parser import parse_step
 from raphi.orchestrators.grounding import (
@@ -33,6 +34,7 @@ from backend.retrieval_guardrail import screen_retrieval_result
 
 ITERATION_CAP = 8
 MAX_NOOP_REFUNDS = 3
+MAX_REQUESTS_PER_TURN = 3
 
 _MATERIALITY_QUESTION = re.compile(r"\bmaterial(?:ity|ly)?\b", re.IGNORECASE)
 # Evidence kinds that size a risk (revenue, margins, scale): a materiality
@@ -78,6 +80,7 @@ def _total_timings(timings: dict, started: float) -> None:
     timings["total_ms"] = _ms(started)
     timings["brain_ms"] = sum(t["brain_ms"] for t in turns)
     timings["tool_ms"] = sum(c["ms"] for t in turns for c in t["tools"])
+    timings["tool_wall_ms"] = sum(t["tool_wall_ms"] for t in turns)   # as waited: parallel calls overlap
     for key in _TOKEN_KEYS:
         timings[key] = sum(t[key] or 0 for t in turns)
 
@@ -86,8 +89,17 @@ class _Tick(TypedDict, total=False):
     tick: int
 
 
+class RunCancelled(Exception):
+    """Raised by an on_event callback to stop a run nobody is waiting for."""
+
+
 def run_react_loop(query: str, *, brain=None, verifier=None,
-                   history=None, user_context=None) -> WorkflowState:
+                   history=None, user_context=None, on_event=None) -> WorkflowState:
+    """`on_event({"text": ...})` receives plain-language progress as it happens."""
+    def tell(text: str) -> None:
+        if on_event is not None:
+            on_event({"text": text})
+
     state = WorkflowState(
         run_id=str(uuid.uuid4()), user_query=query, intent="agentic",
         risk_class="medium", entities=[], tickers=[])
@@ -105,21 +117,32 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
     the_brain = brain or get_brain()
     state.brain_descriptor = getattr(the_brain, "descriptor", "")
     ctx = {"brain": the_brain, "verifier": verifier, "budget": {},
-           "pending_action": None, "final_answer": None, "reprompt": "",
+           "pending_actions": [], "final_answer": None, "reprompt": "", "note": "",
            "noop_refunds": 0, "exhausted": set()}
 
     def reason(_: _Tick) -> _Tick:
         state.iteration += 1
         prompt = build_prompt(state)
         if ctx["reprompt"]:
-            prompt += f"\n\nYour previous step was rejected: {ctx['reprompt']}\nTry again."
+            note = f"\n\nYour previous step was rejected: {ctx['reprompt']}\nTry again."
+            prompt = prompt.with_suffix(note) if hasattr(prompt, "with_suffix") else prompt + note
             ctx["reprompt"] = ""
+        if ctx["note"]:
+            note = f"\n\n{ctx['note']}"
+            prompt = prompt.with_suffix(note) if hasattr(prompt, "with_suffix") else prompt + note
+            ctx["note"] = ""
+        if not state.timings["turns"]:
+            tell("Working out what to check for " + (", ".join(state.validated_tickers) or "this question"))
+        elif not state.observations:
+            tell("Still working out what to check")
+        else:
+            tell("Weighing the evidence")
         asked = time.perf_counter()
         out = ctx["brain"].generate(prompt, STOP_SEQUENCES)
         usage = out.usage or {}
         state.timings["turns"].append({
             "turn": len(state.timings["turns"]) + 1, "brain_ms": _ms(asked),
-            **{key: usage.get(key) for key in _TOKEN_KEYS}, "tools": []})
+            **{key: usage.get(key) for key in _TOKEN_KEYS}, "tools": [], "tool_wall_ms": 0})
         step = parse_step(out.text)
         state.transcript.append(step)
 
@@ -295,6 +318,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             if step.need:
                 state.need = step.need
             state.hypotheses.extend(staged_hypotheses.values())
+            for said in say_changes(staged_hypotheses.values(), staged_updates):
+                tell(said)
             for hypothesis, new_status, observation_id, span in staged_updates:
                 hypothesis.transition_to(new_status, observation_id)
                 state.grounding_spans.setdefault(hypothesis.id, {}).setdefault(
@@ -303,10 +328,12 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         # A rejected state change invalidates the rest of the step: do not honor an
         # action or answer emitted in the same breath — force a re-prompt instead.
         if rejected:
-            ctx["pending_action"] = None
+            ctx["pending_actions"] = []
             ctx["final_answer"] = None
         else:
-            ctx["pending_action"] = step.action if step.kind == "action" else None
+            # Fixed-answer runs (training, exams) take one request per turn, as recorded.
+            limit = 1 if state.fixed_hypotheses else MAX_REQUESTS_PER_TURN
+            ctx["pending_actions"] = step.actions[:limit] if step.kind == "action" else []
             ctx["final_answer"] = step.answer if step.kind == "answer" else None
 
         noop_only = (
@@ -322,35 +349,35 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             ctx["noop_refunds"] += 1
         return {"tick": state.iteration}
 
-    def act(_: _Tick) -> _Tick:
-        req = ctx["pending_action"]
+    def refuse(req) -> str | None:
+        """Why this request may not run, or None. Records the refusal."""
         focus_key = (req.kind, req.subject, _normalize_focus(req.focus))
-        if (req.kind, req.subject) in ctx["exhausted"] or focus_key in ctx["exhausted"]:
+        if (req.kind, req.subject) in ctx["exhausted"]:
             state.rejections.append({"reason": "evidence_kind_exhausted",
                                      "target": f"{req.kind}:{req.subject}"})
-            if (req.kind, req.subject) in ctx["exhausted"]:
-                ctx["reprompt"] = (
-                    f"evidence kind {req.kind!r} already returned EVIDENCE UNAVAILABLE for "
+            return (f"evidence kind {req.kind!r} already returned EVIDENCE UNAVAILABLE for "
                     f"{req.subject!r}; request a different evidence kind or give a final "
                     "Answer with what is already grounded")
-            else:
-                ctx["reprompt"] = (
-                    f"evidence kind {req.kind!r} already returned no matching passage for "
+        if focus_key in ctx["exhausted"]:
+            state.rejections.append({"reason": "evidence_kind_exhausted",
+                                     "target": f"{req.kind}:{req.subject}"})
+            return (f"evidence kind {req.kind!r} already returned no matching passage for "
                     f"{req.subject!r} with focus {req.focus!r}; try a different focus or "
                     "a different evidence kind, or give a final Answer with what is "
                     "already grounded")
-            ctx["pending_action"] = None
-            return {"tick": state.iteration}
         ok, why = check_request(req, state, ctx["budget"])
         if not ok:
             state.rejections.append({"reason": "gate_denied", "target": why})
-            ctx["reprompt"] = why
-            ctx["pending_action"] = None
-            return {"tick": state.iteration}
-        fetched = time.perf_counter()
-        resolved = resolve(req, state)
+            return why
+        return None
+
+    def fetch(req):
+        begun = time.perf_counter()
+        return resolve(req, state), _ms(begun)
+
+    def record(req, resolved, ms: int) -> None:
         state.timings["turns"][-1]["tools"].append({
-            "kind": req.kind, "subject": req.subject, "focus": req.focus, "ms": _ms(fetched),
+            "kind": req.kind, "subject": req.subject, "focus": req.focus, "ms": ms,
             "status": (resolved.unavailable.reason if resolved.unavailable is not None
                        else "metadata_only" if resolved.metadata_only else "ok")})
         obs_id = f"ev_{len(state.observations) + 1}"
@@ -365,26 +392,53 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             if resolved.unavailable.reason == "no_matching_passage":
                 # The source was retrieved; only this focus matched nothing, so a
                 # different focus on the same subject may still resolve.
-                ctx["exhausted"].add(focus_key)
+                ctx["exhausted"].add((req.kind, req.subject, _normalize_focus(req.focus)))
             else:
                 ctx["exhausted"].add((req.kind, req.subject))
-        else:
-            screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
-            state.observations[obs_id] = screened.get("text", resolved.observation_text)
-            state.retrieval_results[obs_id] = resolved.packets
-            state.evidence_sources[obs_id] = evidence_sources(resolved.packets)
-            # Metadata-only records are shown to the brain (they guide the next
-            # request) but never ground a status change; they do not exhaust the kind.
-            state.evidence_status[obs_id] = {
-                "status": "metadata_only" if resolved.metadata_only else "ok",
-                "kind": req.kind, "subject": req.subject,
-            }
-            if state.as_of and req.kind == "market_state":
-                # Past price ratios: may strengthen, never eliminate.
-                state.evidence_status[obs_id]["can_eliminate"] = False
-        ctx["budget"][req.kind] = ctx["budget"].get(req.kind, 0) + 1
-        ctx["budget"]["__total__"] = ctx["budget"].get("__total__", 0) + 1
-        ctx["pending_action"] = None
+            return
+        screened = screen_retrieval_result(req.kind, {"text": resolved.observation_text})
+        state.observations[obs_id] = screened.get("text", resolved.observation_text)
+        state.retrieval_results[obs_id] = resolved.packets
+        state.evidence_sources[obs_id] = evidence_sources(resolved.packets)
+        # Metadata-only records are shown to the brain (they guide the next
+        # request) but never ground a status change; they do not exhaust the kind.
+        state.evidence_status[obs_id] = {
+            "status": "metadata_only" if resolved.metadata_only else "ok",
+            "kind": req.kind, "subject": req.subject,
+        }
+        if state.as_of and req.kind == "market_state":
+            # Past price ratios: may strengthen, never eliminate.
+            state.evidence_status[obs_id]["can_eliminate"] = False
+
+    def act(_: _Tick) -> _Tick:
+        requests, ctx["pending_actions"] = ctx["pending_actions"], []
+        approved, refusals, seen = [], [], set()
+        for req in requests:
+            key = (req.kind, req.subject, _normalize_focus(req.focus))
+            if key in seen:
+                continue
+            seen.add(key)
+            why = refuse(req)
+            if why:
+                refusals.append(why)
+                continue
+            approved.append(req)
+            ctx["budget"][req.kind] = ctx["budget"].get(req.kind, 0) + 1
+            ctx["budget"]["__total__"] = ctx["budget"].get("__total__", 0) + 1
+        if not approved:
+            ctx["reprompt"] = "\n".join(refusals)
+            return {"tick": state.iteration}
+        if refusals:
+            ctx["note"] = "One of your requests was not run: " + "\n".join(refusals)
+        for said in say_requests(approved):
+            tell(said)
+        begun = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=len(approved)) as pool:
+            results = list(pool.map(fetch, approved))
+        state.timings["turns"][-1]["tool_wall_ms"] = _ms(begun)
+        for req, (resolved, ms) in zip(approved, results):
+            record(req, resolved, ms)
+            tell(say_evidence(state, f"ev_{len(state.observations)}"))
         return {"tick": state.iteration}
 
     def finalize(_: _Tick) -> _Tick:
@@ -498,7 +552,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
     def route_after_reason(_: _Tick) -> str:
         if ctx["final_answer"] or state.iteration >= ITERATION_CAP:
             return "finalize"
-        if ctx["pending_action"] is not None:
+        if ctx["pending_actions"]:
             return "act"
         return "reason"
 

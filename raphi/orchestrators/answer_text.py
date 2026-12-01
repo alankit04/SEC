@@ -144,3 +144,35 @@ def fixed_weighed_answer(chosen, rivals) -> str:
     return (f"Weighed conclusion (no answer was ruled out): {chosen.claim} "
             f"[supported by: {', '.join(chosen.supporting_ev)}]. "
             + " ".join(f"“{_clause(r.claim)}” has no grounded support." for r in rivals))
+
+
+# ── progress, in words ───────────────────────────────────────────────────────
+
+_ASKING = {"filing_disclosure": "Reading {s}'s filings for: {f}",
+           "financial_fundamentals": "Checking {s}'s financials for: {f}",
+           "market_state": "Checking {s}'s market data for: {f}",
+           "material_events": "Looking for recent {s} events: {f}",
+           "portfolio_context": "Checking your portfolio for: {f}"}
+
+
+def say_requests(requests) -> list[str]:
+    return [_ASKING.get(r.kind, "Looking for evidence on {s}: {f}").format(s=r.subject, f=_clause(r.focus))
+            for r in requests]
+
+
+def say_evidence(state, obs_id: str) -> str:
+    status = state.evidence_status.get(obs_id, {})
+    if status.get("status") == "unavailable":
+        return f"Nothing usable found: {_KIND_WORDS.get(status.get('kind'), 'evidence')}"
+    sources = state.evidence_sources.get(obs_id) or []
+    label = sources[0]["label"] if sources else _KIND_WORDS.get(status.get("kind"), "evidence")
+    if status.get("status") == "metadata_only":
+        return f"Found filing records only, no text (latest: {label})"
+    return f"Found: {label}"
+
+
+def say_changes(staged_hypotheses, staged_updates) -> list[str]:
+    said = [f"Considering: {_clause(h.claim)}" for h in staged_hypotheses]
+    for hypothesis, new_status, _obs, _span in staged_updates:
+        said.append(("Supported: " if new_status == "strengthened" else "Set aside: ") + _clause(hypothesis.claim))
+    return said

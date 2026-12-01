@@ -483,6 +483,7 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 .msg-ai-header { display: flex; align-items: baseline; gap: var(--sp-2); margin-bottom: var(--sp-3); font-size: var(--fs-12); color: var(--text-3); }
 .msg-ai-header > span:first-of-type { font-weight: 600; color: var(--text-2); }
 .ai-avatar { display: none; }
+.chat-steps { margin: var(--sp-3) 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-13); line-height: 1.7; }
 .typing-dots { display: flex; gap: 4px; padding: var(--sp-1) 0; }
 .typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: typing 1.2s infinite; }
 .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
@@ -3590,6 +3591,31 @@ function resolveSafeChatTicker(message, tickerInputValue, currentTickerValue) {
   );
 }
 
+// Reads the Ask stream: calls onStep(text) for each progress event and returns the result.
+async function readAgenticStream(response, onStep) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let end;
+    while ((end = buffer.indexOf('\n\n')) !== -1) {
+      const lines = buffer.slice(0, end).split('\n');
+      buffer = buffer.slice(end + 2);
+      const name = (lines.find(l => l.startsWith('event: ')) || '').slice(7).trim();
+      const raw = (lines.find(l => l.startsWith('data: ')) || '').slice(6);
+      if (!name || !raw) continue;
+      const data = JSON.parse(raw);
+      if (name === 'progress') onStep(data.text || '');
+      else if (name === 'result') return data;
+      else if (name === 'error') throw new Error(data.message || 'Request failed');
+    }
+  }
+  throw new Error('The connection closed before the answer arrived.');
+}
+
 async function sendChat() {
   if (chatLocked) return;
   const input = document.querySelector('.console-input');
@@ -3641,7 +3667,7 @@ async function sendChat() {
   };
 
   try {
-    const r = await fetch(`${API_BASE}/api/agentic/query`, {
+    const r = await fetch(`${API_BASE}/api/agentic/query/stream`, {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ query: val, history: historyForRequest }),
@@ -3667,7 +3693,16 @@ async function sendChat() {
       return;
     }
 
-    const data = await r.json();
+    const stepList = document.createElement('ul');
+    stepList.className = 'chat-steps';
+    stepList.setAttribute('aria-live', 'polite');
+    typing.appendChild(stepList);
+    const data = await readAgenticStream(r, step => {
+      const item = document.createElement('li');
+      item.textContent = step;
+      stepList.appendChild(item);
+      messages.scrollTop = messages.scrollHeight;
+    });
     if (!isCurrent()) {
       typing.remove();
       return;

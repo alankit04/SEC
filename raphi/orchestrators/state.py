@@ -148,6 +148,7 @@ class ReasonStep:
     hypotheses: List["Hypothesis"] = field(default_factory=list)
     updates: List[dict] = field(default_factory=list)   # {"hyp_id","new_status","observation_id","span"}
     action: Optional["EvidenceRequest"] = None
+    actions: List["EvidenceRequest"] = field(default_factory=list)   # every request, in order
     answer: Optional[str] = None
     citations: List[str] = field(default_factory=list)
     # {"code": "invalid_status" | "malformed_update", "hyp_id", "status", "line"}

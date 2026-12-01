@@ -57,6 +57,17 @@ def _update_shaped_error(line: str, hyp_id: str, opener: str) -> dict:
     return _parse_error("malformed_update", hyp_id, raw_status, line)
 
 
+def _fill_request(request: EvidenceRequest, raw_input: str) -> None:
+    fields = {}
+    for part in raw_input.split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            fields[k.strip()] = v.strip()
+    request.subject = fields.get("subject", "")
+    request.focus = fields.get("focus", "")
+    request.discriminates = [d.strip() for d in fields.get("discriminates", "").split(",") if d.strip()]
+
+
 def parse_step(text: str) -> ReasonStep:
     need = _section(text, "Need")
 
@@ -97,20 +108,17 @@ def parse_step(text: str) -> ReasonStep:
     if cites_line:
         citations = [c.strip() for c in cites_line.split(",") if c.strip()]
 
-    action = None
-    kind = _section(text, "Action")
-    if kind:
-        raw_input = _section(text, "Action Input") or ""
-        fields = {}
-        for part in raw_input.split(";"):
-            if "=" in part:
-                k, v = part.split("=", 1)
-                fields[k.strip()] = v.strip()
-        discr = [d.strip() for d in fields.get("discriminates", "").split(",") if d.strip()]
-        action = EvidenceRequest(
-            kind=kind, subject=fields.get("subject", ""),
-            focus=fields.get("focus", ""), discriminates=discr,
-        )
+    actions: list[EvidenceRequest] = []
+    for raw_line in text.splitlines():
+        m = re.match(r"^(Action|Action Input):\s*(.*)$", raw_line)
+        if not m:
+            continue
+        if m.group(1) == "Action":
+            if m.group(2).strip():
+                actions.append(EvidenceRequest(kind=m.group(2).strip(), subject="", focus="", discriminates=[]))
+        elif actions:
+            _fill_request(actions[-1], m.group(2))
+    action = actions[0] if actions else None
 
     if answer is not None:
         step_kind = "answer"
@@ -121,6 +129,6 @@ def parse_step(text: str) -> ReasonStep:
 
     return ReasonStep(
         kind=step_kind, raw_text=text, need=need, hypotheses=hypotheses,
-        updates=updates, action=action, answer=answer, citations=citations,
+        updates=updates, action=action, actions=actions, answer=answer, citations=citations,
         parse_errors=parse_errors,
     )

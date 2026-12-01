@@ -27,6 +27,7 @@ Run:
     .venv/bin/python -m backend.raphi_server
 """
 
+import asyncio
 import json
 import logging
 import math
@@ -4574,14 +4575,67 @@ def _resolve_react_tickers(query: str, user_ctx: dict) -> list[str]:
 
 @api.post("/agentic/query")
 async def agentic_query(req: AgenticQueryRequest, request: Request):
-    from backend.security import sanitize_user_input
-    from backend.input_guardrail import classify_input_bucket
+    # Off the event loop: an answer takes a minute, and other requests must be served.
+    return await asyncio.to_thread(_run_agentic, _clean_agentic_query(req), req, request)
 
+
+@api.post("/agentic/query/stream")
+async def agentic_query_stream(req: AgenticQueryRequest, request: Request):
+    """The same answer as /agentic/query, as server-sent events: `progress` for each step
+    as it happens, then one `result` (or `error`)."""
+    clean_query = _clean_agentic_query(req)
+    from raphi.orchestrators.react_loop import RunCancelled
+
+    loop, events, cancelled = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
+
+    def send(event: str, data: dict) -> None:
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(events.put_nowait, (event, data))
+
+    def on_event(progress: dict) -> None:
+        if cancelled.is_set():   # the reader left: do not pay for more model calls
+            raise RunCancelled()
+        send("progress", progress)
+
+    def work() -> None:
+        try:
+            send("result", _run_agentic(clean_query, req, request, on_event=on_event))
+        except RunCancelled:
+            logger.info("agentic run stopped: the reader disconnected")
+        except Exception as exc:
+            logger.warning("agentic run failed: %s", type(exc).__name__, exc_info=True)
+            send("error", {"message": "RAPHI could not finish this answer. Please try again."})
+
+    async def stream():
+        threading.Thread(target=work, name="agentic-run", daemon=True).start()
+        try:
+            while True:
+                event, data = await events.get()
+                yield f"event: {event}\ndata: {json.dumps(_json_safe(data), default=_stream_default)}\n\n"
+                if event != "progress":
+                    return
+        finally:
+            cancelled.set()
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _stream_default(value):
+    from fastapi.encoders import jsonable_encoder
+    return jsonable_encoder(value)
+
+
+def _clean_agentic_query(req: AgenticQueryRequest) -> str:
+    from backend.security import sanitize_user_input
     try:
-        clean_query = sanitize_user_input(req.query)
+        return sanitize_user_input(req.query)
     except ValueError as exc:
-        from fastapi import HTTPException
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _run_agentic(clean_query: str, req: AgenticQueryRequest, request: Request, *, on_event=None) -> dict:
+    from backend.input_guardrail import classify_input_bucket
 
     # Control Plane 1 — entry gate. A non-finance query is handled here and never
     # enters the agentic loop, so it cannot produce a Perceive→Plan→Execute state
@@ -4647,6 +4701,7 @@ async def agentic_query(req: AgenticQueryRequest, request: Request):
             clean_query,
             history=req.history or None,
             user_context={"validated_tickers": validated_tickers},
+            **({"on_event": on_event} if on_event is not None else {}),
         )
         from raphi.orchestrators.governance_node import apply_governance
         state = apply_governance(state)

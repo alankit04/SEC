@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 
-from raphi.brain.interface import BrainOutput, BrainError
+from raphi.brain.interface import BrainOutput, BrainError, CacheablePrompt
 
 DEFAULT_TIMEOUT_S = 120.0
 DEFAULT_MAX_RETRIES = 2
@@ -35,6 +35,18 @@ def _usage(msg) -> dict | None:
             "cache_write_tokens": int(getattr(u, "cache_creation_input_tokens", 0) or 0)}
 
 
+def _content(prompt: str):
+    """Content blocks with cache markers: the static instructions, and everything up to
+    the newest observation. Later turns only append, so each reads the previous prefix.
+    (Below the model's minimum prefix the API ignores a marker.)"""
+    if not isinstance(prompt, CacheablePrompt) or os.environ.get("RAPHI_PROMPT_CACHE", "1") == "0":
+        return str(prompt)
+    blocks = [{"type": "text", "text": s} for s in prompt.segments]
+    for i in {0, len(blocks) - 1}:
+        blocks[i]["cache_control"] = {"type": "ephemeral"}
+    return blocks + [{"type": "text", "text": prompt.tail}]
+
+
 class ClaudeBrain:
     def __init__(self, model: str = "claude-opus-4-8",
                  descriptor: str = "anthropic/claude-opus-4-8"):
@@ -57,7 +69,7 @@ class ClaudeBrain:
                 model=self._model,
                 max_tokens=max_tokens,
                 stop_sequences=stops or None,
-                messages=[{"role": "user", "content": prompt}],
+                messages=[{"role": "user", "content": _content(prompt)}],
             )
             text = "".join(getattr(block, "text", "") for block in msg.content)
             reason = "stop_sequence" if msg.stop_reason == "stop_sequence" else (

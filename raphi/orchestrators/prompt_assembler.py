@@ -3,6 +3,7 @@ identical prompt. Teaches the grammar, lists the evidence ontology, and replays 
 running transcript + observations so the (stateless) brain has full context."""
 from __future__ import annotations
 
+from raphi.brain.interface import CacheablePrompt
 from raphi.orchestrators.evidence_resolver import BRAIN_OFFERED_KINDS
 
 STOP_SEQUENCES = ["Observation:"]
@@ -45,7 +46,49 @@ Stop after `Action Input:` (the system supplies the Observation).
 """
 
 
+# Live questions may ask for several independent items at once; training and exam
+# prompts keep the one-request wording above.
+_LIVE_INSTRUCTIONS = _INSTRUCTIONS.replace(
+    """Each turn, request the single piece of
+evidence that best separates OPEN hypotheses, then update statuses.""",
+    """Each turn, request the
+evidence that best separates OPEN hypotheses (up to 3 independent requests in one turn,
+each as its own Action and Action Input lines), then update statuses.""").replace(
+    "Stop after `Action Input:`", "Stop after the last `Action Input:`")
+assert "up to 3" in _LIVE_INSTRUCTIONS
+
+
 def build_prompt(state) -> str:
+    if not getattr(state, "fixed_hypotheses", False):
+        return _cacheable_prompt(state)
+    return _fixed_answer_prompt(state)
+
+
+def _cacheable_prompt(state) -> CacheablePrompt:
+    """Live questions: what never changes first (instructions, question, observations in
+    order), what changes every turn last (need, hypothesis statuses)."""
+    head = [_LIVE_INSTRUCTIONS.format(kinds=", ".join(sorted(BRAIN_OFFERED_KINDS))),
+            f"\nUser query: {state.user_query}"]
+    if state.validated_tickers:
+        head.append(f"Validated tickers (valid subjects): {', '.join(state.validated_tickers)}")
+    if getattr(state, "as_of", None):
+        head.append(f"Evidence is limited to information available on or before {state.as_of}.")
+    head.append("\nObservations so far:\n")
+    segments = ["\n".join(head)]
+    segments += [f"  {oid}: {text}\n" for oid, text in state.observations.items()]
+    tail = [] if state.observations else ["  (none yet)"]
+    if state.need:
+        tail.append(f"\nNeed: {state.need}")
+    if state.hypotheses:
+        tail.append("Current hypotheses:")
+        tail += [f"  {h.id} {h.claim} [status: {h.status}]" for h in state.hypotheses]
+    tail.append("\nEmit your next reasoning step now.")
+    return CacheablePrompt(segments, "\n".join(tail))
+
+
+def _fixed_answer_prompt(state) -> str:
+    """Fixed-answer questions (training and exams): layout unchanged, so recorded lessons
+    and scores stay comparable."""
     lines = [_INSTRUCTIONS.format(kinds=", ".join(sorted(BRAIN_OFFERED_KINDS)))]
     lines.append(f"\nUser query: {state.user_query}")
     if state.validated_tickers:

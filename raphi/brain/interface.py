@@ -18,6 +18,21 @@ class BrainOutput:
     usage: dict | None = None
 
 
+class CacheablePrompt(str):
+    """A prompt whose leading segments never change within a run, so a backend that can
+    reuse a prompt prefix may. It IS the full prompt text; other backends ignore the rest."""
+    segments: tuple[str, ...]
+    tail: str
+
+    def __new__(cls, segments, tail: str):
+        self = super().__new__(cls, "".join(segments) + tail)
+        self.segments, self.tail = tuple(segments), tail
+        return self
+
+    def with_suffix(self, text: str) -> "CacheablePrompt":
+        return CacheablePrompt(self.segments, self.tail + text)
+
+
 class BrainError(Exception):
     """Every model/transport failure surfaces as this. No anthropic.* escapes."""
 

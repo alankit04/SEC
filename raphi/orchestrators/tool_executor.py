@@ -1,4 +1,8 @@
+import asyncio
 import concurrent.futures
+import copy
+import os
+import threading
 from datetime import datetime, timezone
 
 from raphi.orchestrators.state import WorkflowState, ToolPlanStep, ToolTrace
@@ -93,7 +97,66 @@ def _firecrawl_fallback(tool_name: str, kwargs: dict) -> dict | list | None:
     return None
 
 
+# ── reuse of identical evidence (backend/tool_result_cache.py) ───────────────
+# Shared, public, slow-changing sources only: never a user's portfolio, never a model
+# call, never an error or an empty result. The cache is async, so it lives on one
+# background event loop that every thread submits to.
+_CACHE_TTL_S = {"stock_detail": 60, "stock_news": 120, "sec_filings": 300,
+                "edgar_live_summary": 300, "xbrl_fundamentals": 3600, "price_history": 3600}
+_cache_lock = threading.Lock()
+_cache_loop = None
+_cache = None
+
+
+class _NotReusable(Exception):
+    def __init__(self, result):
+        self.result = result
+
+
+def _evidence_cache():
+    global _cache_loop, _cache
+    with _cache_lock:
+        if _cache is None:
+            from backend.tool_result_cache import ToolResultCache
+            _cache_loop = asyncio.new_event_loop()
+            threading.Thread(target=_cache_loop.run_forever, name="evidence-cache", daemon=True).start()
+            _cache = ToolResultCache()
+        return _cache, _cache_loop
+
+
+def clear_evidence_cache() -> None:
+    cache, loop = _evidence_cache()
+    asyncio.run_coroutine_threadsafe(cache.invalidate_all(), loop).result(10)
+
+
+def _reusable(result) -> bool:
+    if not result:
+        return False
+    items = result if isinstance(result, list) else [result]
+    return not any(isinstance(i, dict) and i.get("error") for i in items)
+
+
 def call_tool(tool_name, **kwargs):
+    if tool_name not in _CACHE_TTL_S or os.environ.get("RAPHI_EVIDENCE_CACHE", "1") == "0":
+        return _call_tool(tool_name, **kwargs)
+    cache, loop = _evidence_cache()
+
+    async def produce():
+        result = await asyncio.to_thread(_call_tool, tool_name, **kwargs)
+        if not _reusable(result):
+            raise _NotReusable(result)
+        return result
+
+    try:
+        value, _ = asyncio.run_coroutine_threadsafe(cache.get_or_compute(
+            tool_name=tool_name, arguments=kwargs, source="evidence", producer=produce,
+            ttl_s=_CACHE_TTL_S[tool_name]), loop).result()
+    except _NotReusable as exc:
+        return exc.result
+    return copy.deepcopy(value)
+
+
+def _call_tool(tool_name, **kwargs):
     try:
         if tool_name == "sec_filings":
             from backend.edgar_live import get_recent_filings
