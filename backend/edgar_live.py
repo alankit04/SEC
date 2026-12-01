@@ -479,65 +479,57 @@ def search_filings_fulltext(
         limit: Max results
 
     Returns:
-        List of dicts with: entity_name, form, filed, accession, excerpt, cik, documents_url
+        List of dicts with: entity_name, form, filed, report_date, accession, cik, document,
+        url, documents_url, excerpt (EDGAR's own description; the search returns no text)
     """
-    cache_key = f"efts:{query}:{ticker}:{','.join(forms or [])}:{days}"
+    cache_key = f"efts:{query}:{ticker}:{','.join(forms or [])}:{days}:{limit}"
     cached = _cached(cache_key, _SEARCH_TTL)
     if cached is not None:
         return cached  # type: ignore[return-value]
 
-    start_dt = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
-    params: dict = {
-        "q": f'"{query}"' if " " in query else query,
-        "dateRange": "custom",
-        "startdt": start_dt,
-        "hits.hits.total.value": 1,
-        "hits.hits._source": "period_of_report,file_date,entity_name,file_num,period_of_report",
-    }
+    today = datetime.now(timezone.utc).date()
+    phrase = " ".join(str(query or "").split()).replace('"', "")
+    params: dict = {"dateRange": "custom", "startdt": (today - timedelta(days=days)).isoformat(),
+                    "enddt": today.isoformat()}
     if ticker:
-        params["q"] = f'"{ticker}" AND ({params["q"]})'
+        cik = _cik_from_ticker(ticker)
+        if not cik:
+            return []
+        params["ciks"] = cik
     if forms:
         params["forms"] = ",".join(forms)
 
-    data = _get("https://efts.sec.gov/LATEST/search-index", params=params)
-    if not data:
-        return []
+    hits: list[dict] = []
+    # The exact phrase first; if nothing uses it, filings containing all of its words.
+    for q in ([f'"{phrase}"', phrase] if " " in phrase else [phrase]):
+        data = _get("https://efts.sec.gov/LATEST/search-index", params={**params, "q": q})
+        hits = (((data or {}).get("hits") or {}).get("hits") or []) if isinstance(data, dict) else []
+        if hits:
+            break
 
-    hits = (data.get("hits") or {}).get("hits") or []
     results = []
-
     for hit in hits[:limit]:
-        src         = hit.get("_source") or {}
-        entity_id   = hit.get("_id", "")
-        highlight   = hit.get("highlight", {})
-        excerpt     = " ... ".join(
-            (highlight.get("file_description") or highlight.get("period_of_report") or [""])[:2]
-        )
-
-        # _id format: {cik}-{accession-no-dashes}
-        parts = entity_id.split("-", 1)
-        cik_str = parts[0].zfill(10) if parts[0].isdigit() else ""
-        accession_raw = parts[1] if len(parts) > 1 else ""
-
-        # Reconstruct standard accession format NNNNNNNNNN-YY-NNNNNN
-        accession = ""
-        if len(accession_raw) >= 18:
-            accession = f"{accession_raw[:10]}-{accession_raw[10:12]}-{accession_raw[12:]}"
-
-        documents_url = ""
-        if cik_str and accession_raw:
-            cik_clean = cik_str.lstrip("0")
-            documents_url = f"https://www.sec.gov/Archives/edgar/data/{cik_clean}/{accession_raw}/"
-
+        src = hit.get("_source") or {}
+        accession, _, document = str(hit.get("_id", "")).partition(":")   # accession:document
+        ciks = src.get("ciks") or []
+        cik_str = params["ciks"] if params.get("ciks") in ciks else (ciks[0] if ciks else "")
+        names = src.get("display_names") or []
+        name = next((n for n in names if cik_str and cik_str in n), names[0] if names else "")
+        folder = _archive_base(accession, cik_str) if accession and cik_str else ""
         results.append({
-            "entity_name":   src.get("entity_name", ""),
-            "form":          src.get("form_type", ""),
+            "entity_name":   name,
+            "ticker":        ticker.upper() if ticker else "",
+            "form":          src.get("form", ""),
             "filed":         src.get("file_date", ""),
-            "period":        src.get("period_of_report", ""),
+            "report_date":   src.get("period_ending") or "",
+            "period":        src.get("period_ending") or "",
             "accession":     accession,
             "cik":           cik_str,
-            "documents_url": documents_url,
-            "excerpt":       excerpt,
+            "document":      document,
+            "file_type":     src.get("file_type", ""),
+            "documents_url": folder,
+            "url":           folder + document if folder and document else folder,
+            "excerpt":       src.get("file_description") or "",
         })
 
     _store(cache_key, results)

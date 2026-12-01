@@ -204,6 +204,10 @@ class WorkflowState:
     # "metadata_only" (filing records only, no filing text: never grounds a status change)
     evidence_status: dict = field(default_factory=dict)
     evidence: dict = field(default_factory=dict)   # observation id -> raphi.evidence.contract.Evidence
+    # What the brain was shown, in order: [(observation id, text)]. An id repeats when more
+    # text from a source it already had was merged under it.
+    observation_log: list = field(default_factory=list)
+    conflicts: list = field(default_factory=list)   # figures that disagree (see raphi.evidence.screen)
     evidence_sources: dict = field(default_factory=dict)   # observation id -> [{label, url}]
     # hypothesis id -> status -> {observation id: the verbatim quote accepted for it}
     grounding_spans: dict = field(default_factory=dict)

@@ -5,6 +5,7 @@ Provides real-time prices, fundamentals, news, and historical data.
 
 import math
 import time
+from datetime import datetime, timezone
 from typing import Optional
 import numpy as np
 import pandas as pd
@@ -194,6 +195,7 @@ class MarketData:
             raw  = t.news or []
             news = []
             for item in raw[:limit]:
+                item = _flat_news(item)
                 title = item.get("title", "")
                 # Sentiment
                 if _VADER and title:
@@ -218,6 +220,8 @@ class MarketData:
                     "sentiment": sentiment,
                     "score":     round(score, 3),
                     "published": age_str,
+                    "published_at": (datetime.fromtimestamp(pub, tz=timezone.utc).isoformat() if pub else ""),
+                    "summary":   item.get("summary", ""),
                     "tickers":   item.get("relatedTickers", [ticker]),
                 })
             return self._set(key, news)
@@ -303,6 +307,21 @@ class MarketData:
 
 
 # ------------------------------------------------------------------
+def _flat_news(item: dict) -> dict:
+    """Yahoo's current news shape nests everything under "content"; the older one is flat."""
+    content = item.get("content")
+    if not isinstance(content, dict):
+        return item
+    try:
+        stamp = datetime.fromisoformat(str(content.get("pubDate") or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        stamp = 0
+    url = (content.get("canonicalUrl") or {}).get("url") or (content.get("clickThroughUrl") or {}).get("url") or "#"
+    return {"title": content.get("title") or "", "summary": content.get("summary") or "",
+            "publisher": (content.get("provider") or {}).get("displayName") or "", "link": url,
+            "providerPublishTime": stamp}
+
+
 def _keyword_sentiment(text: str):
     pos = {"beat", "record", "surge", "rally", "growth", "upgrade",
            "buy", "bullish", "strong", "profit", "gain", "rise"}

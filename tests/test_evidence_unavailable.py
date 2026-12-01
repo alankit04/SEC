@@ -248,7 +248,7 @@ def test_exhausted_does_not_block_other_kind_or_subject(monkeypatch):
         calls.append((name, kw.get("ticker")))
         if name == "edgar_live_summary" and kw.get("ticker") == "AAPL":
             return None
-        return {"ticker": kw.get("ticker"), "raw_excerpt": "substantive content"}
+        return {"ticker": kw.get("ticker"), "raw_excerpt": f"substantive content from {name}"}
 
     monkeypatch.setattr(er, "call_tool", fake_call_tool)
     other_subject = ("Action: material_events\n"
@@ -367,7 +367,7 @@ def _counting_filing_tools(monkeypatch):
             counts["sec_filings"] += 1
             return [dict(FILING)]
         counts["other"].append((name, kw.get("ticker")))
-        return {"ticker": kw.get("ticker"), "raw_excerpt": "substantive content"}
+        return {"ticker": kw.get("ticker"), "raw_excerpt": f"substantive content from {name}"}
 
     def fake_get_filing_text(*args, **kwargs):
         counts["get_filing_text"] += 1

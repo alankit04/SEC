@@ -218,6 +218,134 @@ def fundamentals_as_of(ticker: str, as_of: str) -> dict:
     return out
 
 
+# ── debt and leverage ────────────────────────────────────────────────────────
+
+_LT_NONCURRENT = ((GAAP, "LongTermDebtNoncurrent"), (GAAP, "LongTermDebtAndCapitalLeaseObligations"))
+_LT_CURRENT = ((GAAP, "LongTermDebtCurrent"), (GAAP, "LongTermDebtAndCapitalLeaseObligationsCurrent"))
+_LT_TOTAL = ((GAAP, "LongTermDebt"), (IFRS, "LongtermBorrowings"))
+_SHORT_TERM = ((GAAP, "ShortTermBorrowings"), (GAAP, "CommercialPaper"), (IFRS, "ShorttermBorrowings"))
+_INTEREST = ((GAAP, "InterestExpense"), (GAAP, "InterestExpenseNonoperating"), (GAAP, "InterestExpenseDebt"),
+             (GAAP, "InterestAndDebtExpense"), (IFRS, "FinanceCosts"))
+_OPERATING = ((GAAP, "OperatingIncomeLoss"), (IFRS, "ProfitLossFromOperatingActivities"))
+_EQUITY = ((GAAP, "StockholdersEquity"), (IFRS, "EquityAttributableToOwnersOfParent"))
+_CASH = ((GAAP, "CashAndCashEquivalentsAtCarryingValue"), (IFRS, "CashAndCashEquivalents"))
+_STATEMENT_DATES = ((GAAP, "Assets"), (IFRS, "Assets"))
+
+
+def _at(known, end: str):
+    """The latest filing's figure for a balance-sheet date; concepts in the order given."""
+    return _latest([cf for cf in known if cf[1]["end"] == end])
+
+
+def _first_concept(facts, concepts, as_of, pick):
+    """One figure from the first concept that has one (later concepts are alternatives,
+    not parts, so they are never mixed)."""
+    for concept in concepts:
+        unit, known = _known_facts(facts, (concept,), "money", as_of)
+        found = pick(known)
+        if found:
+            return unit, found
+    return "", None
+
+
+def debt_from_facts(facts: dict, as_of: str) -> dict:
+    """Debt, interest and leverage from XBRL facts filed by as_of. Every computed figure
+    states its inputs; figures from different dates or currencies are never combined."""
+    lines: list[str] = []
+    out_facts: list[dict] = []
+    used: list[dict] = []
+
+    def add(name, label, value, unit, period, shown_period, how="", source=None) -> None:
+        shown = f"{_fmt_value(value)} {unit}" if unit not in ("x", "ratio") else (
+            f"{value:.1f} times" if unit == "x" else f"{value:.2f}")
+        lines.append(f"{label} ({shown_period}): {shown}" + (f" = {how}" if how else "")
+                     + (f" {_source(source)}" if source else ""))
+        out_facts.append({"name": name, "value": value, "unit": unit, "period": period})
+        if source:
+            used.append(source)
+
+    statement = _latest(_known_facts(facts, _STATEMENT_DATES, "money", as_of)[1])
+    newest_end = statement[1]["end"] if statement else as_of
+
+    def current_enough(end: str, days: int) -> bool:
+        return _days(end, newest_end) <= days   # a company that stopped reporting an item has no figure
+
+    latest_ends = []
+    for concept in _LT_NONCURRENT + _LT_TOTAL:
+        latest = _latest(_known_facts(facts, (concept,), "money", as_of)[1])
+        if latest and current_enough(latest[1]["end"], 200):
+            latest_ends.append(latest[1]["end"])
+    total = None
+    if latest_ends:
+        end = max(latest_ends)
+        parts: list[tuple[str, dict]] = []
+        unit, noncurrent = _first_concept(facts, _LT_NONCURRENT, as_of, lambda k: _at(k, end))
+        if noncurrent:
+            parts.append(("long-term debt", noncurrent[1]))
+            u, current = _first_concept(facts, _LT_CURRENT, as_of, lambda k: _at(k, end))
+            if current and u == unit:
+                parts.append(("current maturities", current[1]))
+        else:
+            unit, whole = _first_concept(facts, _LT_TOTAL, as_of, lambda k: _at(k, end))
+            if whole:
+                parts.append(("long-term debt including current maturities", whole[1]))
+        u, short = _first_concept(facts, _SHORT_TERM, as_of, lambda k: _at(k, end))
+        if short and u == unit and parts:
+            parts.append(("short-term borrowings", short[1]))
+        if parts:
+            total = sum(f["val"] for _, f in parts)
+            add("total_debt", "Total debt", total, unit, end, f"as of {end}",
+                " + ".join(f"{label} {_fmt_value(f['val'])}" for label, f in parts), parts[0][1])
+            u, equity = _first_concept(facts, _EQUITY, as_of, lambda k: _at(k, end))
+            if equity and u == unit and equity[1]["val"] > 0:
+                add("debt_to_equity", "Debt to equity", total / equity[1]["val"], "ratio", end, f"as of {end}",
+                    f"total debt / stockholders' equity {_fmt_value(equity[1]['val'])}")
+            u, cash = _first_concept(facts, _CASH, as_of, lambda k: _at(k, end))
+            if cash and u == unit:
+                add("cash", "Cash and equivalents", cash[1]["val"], unit, end, f"as of {end}", source=cash[1])
+
+    def annual(known):
+        return _latest(_with_duration(known, ANNUAL_DAYS))
+
+    candidates = []
+    for concept in _INTEREST:
+        unit, known = _known_facts(facts, (concept,), "money", as_of)
+        found = annual(known)
+        if found and found[1]["val"] > 0 and current_enough(found[1]["end"], 460):
+            candidates.append((found[1]["end"], unit, found))
+    if candidates:
+        end, unit, interest = max(candidates, key=lambda c: c[0])
+        add("interest_expense", "Interest expense", interest[1]["val"], unit, f"FY{end}",
+            f"fiscal year ended {end}", source=interest[1])
+        u, operating = _first_concept(facts, _OPERATING, as_of,
+                                      lambda k: _latest([cf for cf in _with_duration(k, ANNUAL_DAYS) if cf[1]["end"] == end]))
+        if operating and u == unit:
+            add("interest_coverage", "Interest coverage", operating[1]["val"] / interest[1]["val"], "x", f"FY{end}",
+                f"fiscal year ended {end}",
+                f"operating income {_fmt_value(operating[1]['val'])} / interest expense {_fmt_value(interest[1]['val'])}")
+
+    out = {"as_of": as_of, "source_type": "sec", "provider": "SEC EDGAR XBRL company facts"}
+    if lines:
+        newest = max(used, key=lambda f: f["filed"])
+        out.update({"summary": "\n".join(lines), "facts": out_facts, "form": newest["form"], "filed": newest["filed"],
+                    "accession": newest.get("accn", ""), "report_date": max((f["period"] for f in out_facts if f["period"][:2] != "FY"), default=""),
+                    "latest_statement": statement[1]["end"] if statement else ""})
+    return out
+
+
+def debt_as_of(ticker: str, as_of: str | None = None) -> dict:
+    from backend.edgar_live import _archive_base, _cik_from_ticker, get_company_facts
+    facts = get_company_facts(ticker)
+    if not facts:
+        return {"error": f"XBRL company facts unavailable for {ticker}"}
+    out = debt_from_facts(facts, as_of or date.today().isoformat())
+    out["ticker"] = ticker.upper()
+    cik = _cik_from_ticker(ticker)
+    if out.get("accession") and cik:
+        out["url"] = _archive_base(out["accession"], cik)
+    return out
+
+
 # ── market state ─────────────────────────────────────────────────────────────
 
 def _upto(series, as_of: str):

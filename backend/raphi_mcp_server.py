@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -244,6 +245,136 @@ def _get_headers() -> dict:
         headers["X-Internal-Token"] = _INTERNAL_TOKEN
     return headers
 
+
+
+# ── in-process tool library ───────────────────────────────────────────────────
+# The evidence resolver calls these directly. External MCP clients reach the same
+# sources through list_tools/call_tool below, over HTTP.
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def call_in_process(tool_name: str, **kwargs):
+    if tool_name == "sec_filings":
+        from backend.edgar_live import get_recent_filings
+        ticker = kwargs["ticker"]
+        limit = kwargs.get("limit", 10)
+        as_of = kwargs.get("as_of")
+        results = get_recent_filings(
+            ticker,
+            # Domestic (10-K/10-Q/8-K) and foreign private issuer (20-F/40-F/6-K) forms.
+            forms=kwargs.get("forms") or ["10-K", "10-Q", "8-K", "20-F", "40-F", "6-K"],
+            days=kwargs.get("days", 180),
+            limit=limit,
+            as_of=as_of,
+        )
+        if results or as_of:
+            # A point-in-time query never falls back to an unbounded source.
+            return results
+        from backend.sec_data import SECData
+        return SECData(base_path=None).ticker_filings(ticker, limit=limit)
+
+    elif tool_name == "edgar_live_summary":
+        from backend.edgar_live import get_ticker_live_summary
+        ticker = kwargs["ticker"]
+        result = get_ticker_live_summary(ticker, days=kwargs.get("days", 90),
+                                         as_of=kwargs.get("as_of"))
+        if isinstance(result, dict):
+            result.setdefault("ticker", ticker)
+            result.setdefault("source_type", "sec")
+            result.setdefault("provider", "EDGAR live API")
+            result.setdefault("retrieved_at", _now_iso())
+        return result
+
+    elif tool_name == "xbrl_fundamentals":
+        from backend import point_in_time
+        return point_in_time.fundamentals_as_of(kwargs["ticker"], kwargs["as_of"])
+
+    elif tool_name == "web_research":
+        from backend import web_research
+        return web_research.research(kwargs["ticker"], kwargs["focus"])
+
+    elif tool_name == "price_history":
+        from backend import point_in_time
+        return point_in_time.market_state_as_of(kwargs["ticker"], kwargs["as_of"])
+
+    elif tool_name == "stock_detail":
+        from backend.market_data import MarketData
+        result = MarketData().stock_detail(kwargs["ticker"])
+        if isinstance(result, dict):
+            result.setdefault("ticker", kwargs["ticker"])
+            result.setdefault("source_type", "market")
+            result.setdefault("provider", "MarketData")
+            result.setdefault("retrieved_at", _now_iso())
+            result.setdefault("timestamp", result.get("retrieved_at"))
+        return result
+
+    elif tool_name == "stock_news":
+        from backend.market_data import MarketData
+        ticker = kwargs["ticker"]
+        results = MarketData().stock_news(ticker, limit=kwargs.get("limit", 5))
+        return {
+            "ticker":       ticker,
+            "source_type":  "news",
+            "provider":     "Yahoo Finance news via yfinance",
+            "retrieved_at": _now_iso(),
+            "items":        results or [],
+        }
+
+    elif tool_name == "portfolio_snapshot":
+        from backend.portfolio_manager import PortfolioManager
+        result = PortfolioManager().snapshot()
+        if isinstance(result, dict):
+            result.setdefault("source_type", "portfolio")
+            result.setdefault("provider", "PortfolioManager")
+            result.setdefault("retrieved_at", _now_iso())
+        return result
+
+    elif tool_name == "ml_signal":
+        from backend.market_data import MarketData
+        from backend.ml_model import SignalEngine
+        from backend.filing_classifier import FilingClassifier
+        ticker = kwargs["ticker"]
+        detail = MarketData().stock_detail(ticker)
+        funds = {
+            "pe_ratio":       detail.get("pe_ratio")       if isinstance(detail, dict) else None,
+            "revenue_growth": detail.get("revenue_growth") if isinstance(detail, dict) else None,
+        }
+        result = SignalEngine().train_and_predict(ticker, funds)
+        if isinstance(result, dict):
+            result.setdefault("ticker", ticker)
+            result.setdefault("source_type", "model")
+            result.setdefault("provider", "SignalEngine")
+            result.setdefault("retrieved_at", _now_iso())
+            result.setdefault("timestamp", result.get("retrieved_at"))
+        # Filing text classifier — text-based signal from SEC filings
+        filing_result = FilingClassifier.get().classify(ticker, financials=funds)
+        if isinstance(result, dict) and isinstance(filing_result, dict):
+            result["filing_signal"]     = filing_result.get("signal")
+            result["filing_confidence"] = filing_result.get("confidence")
+            result["filing_reason"]     = filing_result.get("reason")
+            result["filing_source"]     = filing_result.get("source")
+        return result
+
+    elif tool_name == "edgar_search_fulltext":
+        from backend import edgar_live
+        return edgar_live.search_filings_fulltext(
+            kwargs["query"], ticker=kwargs.get("ticker"), forms=kwargs.get("forms"),
+            days=kwargs.get("days", 90), limit=kwargs.get("limit", 10))
+
+    elif tool_name == "debt_and_leverage":
+        from backend import point_in_time
+        return point_in_time.debt_as_of(kwargs["ticker"], kwargs.get("as_of"))
+
+    elif tool_name == "web_citations":
+        from backend import web_citations
+        # Read-only: never asks the index to refresh itself from the web.
+        return web_citations.search_citations(kwargs["query"], ticker=kwargs.get("ticker", ""),
+                                              limit=kwargs.get("limit", 5), refresh_if_missing=False)
+
+    else:
+        return {"error": f"Unknown tool: {tool_name}"}
 
 
 @app.list_tools()

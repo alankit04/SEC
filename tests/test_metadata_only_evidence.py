@@ -158,7 +158,7 @@ def test_metadata_only_does_not_exhaust_kind(monkeypatch):
     assert calls == [("edgar_live_summary", "AAPL"), ("edgar_live_summary", "AAPL")]
     assert not any(r["reason"] == "evidence_kind_exhausted" for r in state.rejections)
     assert state.evidence_status["ev_1"]["status"] == "metadata_only"
-    assert state.evidence_status["ev_2"]["status"] == "metadata_only"
+    assert list(state.evidence_status) == ["ev_1"]     # the same records again: merged, not a second id
 
 
 def test_to_dict_exposes_metadata_only_status(monkeypatch):

@@ -1,4 +1,5 @@
 """D3. Independent evidence requests run together, and repeated ones are reused."""
+import itertools
 import time
 
 import pytest
@@ -10,6 +11,7 @@ from raphi.orchestrators.prompt_assembler import build_prompt
 from raphi.orchestrators.react_loop import run_react_loop
 from raphi.orchestrators.transcript_parser import parse_step
 
+_N = itertools.count(1)   # identical results would be merged under one id
 SETUP = "Need: d\nHypotheses:\nH1 a [status: open]\nH2 b [status: open]\nThought: t\n"
 
 
@@ -35,7 +37,7 @@ def test_every_action_in_a_step_is_parsed_in_order():
 def test_requests_in_one_turn_run_at_the_same_time_and_stay_in_order(monkeypatch):
     def tool(name, **kw):
         time.sleep(0.3 if name == "edgar_live_summary" else 0.2)
-        return {"ticker": "DUK", "revenue": 1, "summary": name}
+        return {"ticker": "DUK", "revenue": 1, "summary": f"{name} {next(_N)}"}
     monkeypatch.setattr(er, "call_tool", tool)
     t = time.monotonic()
     _, s = _run([THREE, DONE])
@@ -57,7 +59,7 @@ def test_one_refused_request_does_not_stop_the_others(monkeypatch):
 
 
 def test_the_evidence_budget_counts_every_request_in_the_turn(monkeypatch):
-    monkeypatch.setattr(er, "call_tool", lambda n, **k: {"ticker": "DUK", "revenue": 1})
+    monkeypatch.setattr(er, "call_tool", lambda n, **k: {"ticker": "DUK", "revenue": next(_N)})
     same = "".join(_act("market_state", focus=f"f{i}") for i in range(3))
     _, s = _run([SETUP + same, "Thought: t\n" + same, DONE])
     assert len(s.evidence_status) == 3           # 3 per kind, whatever the batching
@@ -65,7 +67,7 @@ def test_the_evidence_budget_counts_every_request_in_the_turn(monkeypatch):
 
 
 def test_at_most_three_requests_run_per_turn(monkeypatch):
-    monkeypatch.setattr(er, "call_tool", lambda n, **k: {"ticker": "DUK", "revenue": 1})
+    monkeypatch.setattr(er, "call_tool", lambda n, **k: {"ticker": "DUK", "revenue": next(_N)})
     _, s = _run([THREE + _act("portfolio_context"), DONE])
     assert len(s.evidence_status) == 3
 

@@ -244,6 +244,7 @@ def test_same_subject_focus_and_day_is_searched_once(monkeypatch):
     te.clear_evidence_cache()
     calls = []
     monkeypatch.setattr(wr, "research", lambda t, f, **k: calls.append((t, f)) or {"results": RESULT["results"]})
+    monkeypatch.setenv("RAPHI_FIRECRAWL", "1")
     day = ["2026-11-30"]
     monkeypatch.setattr(er, "_today", lambda: day[0])
     ask = lambda s, f: er.resolve(SimpleNamespace(kind="web_research", subject=s, focus=f), SimpleNamespace(as_of=None))
@@ -266,7 +267,8 @@ RESULT = {"results": [{"ticker": "DUK", "url": "https://www.ncuc.gov/b", "publis
 
 
 def _loop(monkeypatch, update, result=RESULT):
-    monkeypatch.setattr(er, "call_tool", lambda n, **k: result)
+    monkeypatch.setenv("RAPHI_FIRECRAWL", "1")
+    monkeypatch.setattr(er, "call_tool", lambda n, **k: result if n == "web_research" else {"results": []})
     ask = ("Need: d\nHypotheses:\nH1 coal ash costs are fully recovered from customers [status: open]\n"
            "H2 some coal ash costs fall on shareholders [status: open]\nThought: t\nAction: web_research\n"
            "Action Input: subject=DUK; focus=coal ash costs; discriminates=H1,H2\n")
@@ -278,10 +280,10 @@ def test_a_web_quote_can_eliminate_a_hypothesis_and_links_to_its_source(monkeypa
     s = _loop(monkeypatch, 'Update:\nH1 [eliminated] obs=ev_1 span="denied recovery of $200 million in coal ash costs"\n'
                            "Answer: H2\nCites: ev_1\n")
     assert s.hypotheses[0].status == "eliminated" and s.outcome["status"] == "CONCLUDED"
-    for part in ("https://www.ncuc.gov/b", "ncuc.gov", "2026-10-01", "tier 1"):
+    for part in ("ncuc.gov", "2026-10-01", "tier 2"):      # a regulator: T2 in the evidence contract
         assert part in s.observations["ev_1"]
     assert s.evidence_sources["ev_1"] == [{"label": "ncuc.gov, 2026-10-01", "url": "https://www.ncuc.gov/b",
-                                           "publisher": "ncuc.gov", "published": "2026-10-01", "tier": 1}]
+                                           "publisher": "ncuc.gov", "published": "2026-10-01", "tier": 2}]
     assert s.evidence_status["ev_1"]["not_used"] == RESULT["not_used"]
 
 

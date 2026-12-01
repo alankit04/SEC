@@ -3,6 +3,9 @@ why there is none); the normalizer turns it into Evidence. `call_tool` is passed
 from __future__ import annotations
 
 import logging
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
 
 from raphi.evidence.passages import _find_passages, _is_strong_match
 from raphi.evidence.result import EvidenceUnavailable, Retrieved
@@ -162,10 +165,104 @@ model_signal = _single("ml_signal")
 portfolio_context = _single("portfolio_snapshot")
 
 
+# ── debt and leverage (XBRL) ─────────────────────────────────────────────────
+
+_PERIODIC = ["10-K", "10-Q", "20-F", "40-F"]
+
+
+def latest_periods(call_tool, subject: str) -> dict:
+    """{form: report date of the newest one}; {} when the filing list is unavailable."""
+    filings = call_tool("sec_filings", ticker=subject, forms=_PERIODIC, days=AS_OF_FILING_DAYS)
+    newest: dict[str, str] = {}
+    for f in filings if isinstance(filings, list) else []:
+        if isinstance(f, dict) and f.get("form") and f.get("report_date"):
+            newest[f["form"]] = max(newest.get(f["form"], ""), f["report_date"])
+    return newest
+
+
+def debt_and_leverage(request, as_of, call_tool) -> Retrieved:
+    payload = call_tool("debt_and_leverage", ticker=request.subject, **({"as_of": as_of} if as_of else {}))
+    latest = {} if as_of else latest_periods(call_tool, request.subject)
+    return Retrieved(request.kind, request.subject, request.focus, {"result": payload, "latest": latest})
+
+
+# ── full-text filing search ──────────────────────────────────────────────────
+
+MAX_FILING_HITS = 3
+
+
+def filing_search(request, as_of, call_tool) -> Retrieved:
+    """EDGAR full-text search finds which filings (and exhibits) speak to the focus; each
+    one's own text is then read for the passages."""
+    hits = call_tool("edgar_search_fulltext", query=request.focus, ticker=request.subject,
+                     forms=["10-K", "10-Q", "8-K"], days=AS_OF_FILING_DAYS, limit=10)
+    if isinstance(hits, dict) and hits.get("error"):
+        return _none(request, "tool_error", str(hits["error"]))
+    chosen, seen = [], set()
+    for hit in sorted(hits or [], key=lambda h: str(h.get("filed") or ""), reverse=True):
+        # Exhibits that are contracts or certifications hold no disclosure.
+        usable = re.match(r"(10-[KQ]|8-K|EX-99|EX-13)", str(hit.get("file_type") or hit.get("form") or ""), re.I)
+        form = str(hit.get("form") or "").upper()
+        # Periodic reports repeat their wording: only the newest of each kind is read.
+        key = form if form[:3] == "10-" else hit.get("accession")
+        if usable and hit.get("accession") and hit.get("document") and key not in seen:
+            seen.add(key)
+            chosen.append(hit)
+    if not chosen:
+        return _none(request, "no_matching_passage", f"no filing in the last {AS_OF_FILING_DAYS} days "
+                                                     f"mentions {request.focus!r}")
+    from backend import edgar_live
+
+    def read(hit):
+        try:
+            return edgar_live.get_document_text(hit["accession"], hit["cik"], hit["document"]) or ""
+        except Exception as exc:
+            logger.warning("filing read failed for %s: %r", request.subject, exc)
+            return ""
+
+    chosen = chosen[:MAX_FILING_HITS]
+    with ThreadPoolExecutor(len(chosen)) as pool:
+        texts = list(pool.map(read, chosen))
+    found = []
+    for hit, text in zip(chosen, texts):
+        _, passages = _find_passages(text, request.focus, max_passages=2) if text else (0, "")
+        if passages:
+            found.append({**hit, "passages": passages})
+    if not found:
+        return _none(request, "no_matching_passage", f"no passage on {request.focus!r} could be read")
+    return Retrieved(request.kind, request.subject, request.focus,
+                     {"hits": found, "latest": latest_periods(call_tool, request.subject)})
+
+
+# ── news ─────────────────────────────────────────────────────────────────────
+
+def news(request, as_of, call_tool) -> Retrieved:
+    return Retrieved(request.kind, request.subject, request.focus,
+                     call_tool("stock_news", ticker=request.subject, limit=8))
+
+
 # ── trusted web ──────────────────────────────────────────────────────────────
 
+def firecrawl_enabled() -> bool:
+    """Paid per call, so off unless switched on."""
+    return os.environ.get("RAPHI_FIRECRAWL", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def web_research(request, as_of, call_tool, *, day: str) -> Retrieved:
+    """RAPHI's own citation index first (a cache); Firecrawl only if it has nothing."""
+    focus = " ".join((request.focus or "").lower().split())
+    index = call_tool("web_citations", query=focus, ticker=request.subject)
+    rows = index.get("results") if isinstance(index, dict) else None
+    on_focus = []
+    for row in rows or []:
+        score, passages = _find_passages(str(row.get("text") or ""), focus, max_passages=2)
+        if score and str(row.get("url") or "").startswith("https://"):
+            on_focus.append({**row, "passages": passages})
+    if on_focus:
+        return Retrieved(request.kind, request.subject, request.focus, {"index": on_focus})
+    if not firecrawl_enabled():
+        return _none(request, "no_matching_passage",
+                     "nothing on this focus in the citation index, and live web search is switched off")
     # Cached per subject, focus and day (see tool_executor).
-    payload = call_tool("web_research", ticker=request.subject,
-                        focus=" ".join((request.focus or "").lower().split()), day=day)
+    payload = call_tool("web_research", ticker=request.subject, focus=focus, day=day)
     return Retrieved(request.kind, request.subject, request.focus, payload)

@@ -81,7 +81,8 @@ def weighed_answer(state, *, size_unknown: bool) -> str:
 
 _KIND_WORDS = {"filing_disclosure": "a company filing", "financial_fundamentals": "company financials",
                "market_state": "market data", "material_events": "recent filing records",
-               "portfolio_context": "your portfolio", "web_research": "trusted web sources"}
+               "portfolio_context": "your portfolio", "web_research": "trusted web sources",
+               "filing_search": "company filings", "debt_and_leverage": "debt figures in SEC data", "news": "recent news"}
 
 _MISSING = {
     "no_quantitative_anchor": "found no figure that shows how large the risk is",
@@ -107,7 +108,7 @@ def uncertain_answer(state, reason: str) -> str:
     subject = _join(list(state.validated_tickers)) if state.validated_tickers else "this question"
     read, failed = [], []
     for obs_id, status in state.evidence_status.items():
-        if status.get("status") == "ok":
+        if status.get("status") in ("ok", "stale"):
             sources = state.evidence_sources.get(obs_id) or []
             label = sources[0]["label"] if sources else _KIND_WORDS.get(status.get("kind"), "evidence")
             if label not in read:
@@ -157,6 +158,9 @@ _ASKING = {"filing_disclosure": "Reading {s}'s filings for: {f}",
            "market_state": "Checking {s}'s market data for: {f}",
            "material_events": "Looking for recent {s} events: {f}",
            "web_research": "Searching trusted sources on {s} for: {f}",
+           "filing_search": "Searching {s}'s SEC filings for: {f}",
+           "debt_and_leverage": "Reading {s}'s debt figures from SEC data: {f}",
+           "news": "Checking recent news on {s} for: {f}",
            "portfolio_context": "Checking your portfolio for: {f}"}
 
 

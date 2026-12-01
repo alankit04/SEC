@@ -32,6 +32,7 @@ from raphi.orchestrators.cp4_tool_gate import check_request
 from raphi.orchestrators.evidence_resolver import evidence_sources, resolve
 from raphi.brain.factory import get_brain
 from raphi.evidence import screen
+from raphi.evidence.normalizer import described
 
 ITERATION_CAP = 8
 MAX_NOOP_REFUNDS = 3
@@ -40,7 +41,7 @@ MAX_REQUESTS_PER_TURN = 3
 _MATERIALITY_QUESTION = re.compile(r"\bmaterial(?:ity|ly)?\b", re.IGNORECASE)
 # Evidence kinds that size a risk (revenue, margins, scale): a materiality
 # conclusion must rest on at least one of them, not on filing language alone.
-QUANTITATIVE_ANCHOR_KINDS = frozenset({"financial_fundamentals", "market_state"})
+QUANTITATIVE_ANCHOR_KINDS = frozenset({"financial_fundamentals", "market_state", "debt_and_leverage"})
 
 
 def _normalize_focus(focus: str) -> str:
@@ -256,6 +257,13 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 continue
 
             ok, why = validate_elimination(upd, state.observations)
+            if ok and new_status == "eliminated" and cited_status.get("status") == "stale":
+                state.rejections.append({"reason": "stale_cannot_eliminate", "target": hyp_id})
+                ctx["reprompt"] = (f"observation {upd.get('observation_id')} is STALE (not the latest "
+                                   "period, or too old): it may strengthen a hypothesis but cannot "
+                                   f"eliminate one. Request current evidence to eliminate {hyp_id}")
+                rejected = True
+                continue
             if ok and new_status == "eliminated" and cited_status.get("can_eliminate") is False:
                 state.rejections.append({"reason": "past_prices_cannot_eliminate",
                                          "target": hyp_id})
@@ -376,20 +384,24 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         begun = time.perf_counter()
         return resolve(req, state), _ms(begun)
 
-    def record(req, resolved, ms: int) -> None:
-        state.timings["turns"][-1]["tools"].append({
-            "kind": req.kind, "subject": req.subject, "focus": req.focus, "ms": ms,
-            "status": (resolved.unavailable.reason if resolved.unavailable is not None
-                       else "metadata_only" if resolved.metadata_only else "ok")})
-        obs_id = f"ev_{len(state.observations) + 1}"
+    def add_observation(obs_id: str, text: str) -> None:
+        state.observations[obs_id] = text
+        state.observation_log.append((obs_id, text))
+
+    def record(req, resolved, ms: int) -> list[str]:
+        """Store what came back; returns the observation ids it is held under."""
+        timing = {"kind": req.kind, "subject": req.subject, "focus": req.focus, "ms": ms,
+                  "status": (resolved.unavailable.reason if resolved.unavailable is not None
+                             else "metadata_only" if resolved.metadata_only else "ok")}
+        state.timings["turns"][-1]["tools"].append(timing)
         unused = {"not_used": resolved.not_used} if resolved.not_used else {}
-        if len(resolved.items) == 1:
-            item = resolved.items[0]
-            state.evidence[obs_id] = replace(item, id=obs_id, passage=screen.guard_text(req.kind, item.passage))
         if resolved.unavailable is not None:
             # Retrieval failed loudly: show the brain the explicit unavailable
             # notice, record why, and never treat it as retrieved evidence.
-            state.observations[obs_id] = resolved.observation_text
+            obs_id = f"ev_{len(state.observations) + 1}"
+            add_observation(obs_id, resolved.observation_text)
+            for item in resolved.items[:1]:
+                state.evidence[obs_id] = replace(item, id=obs_id)
             state.evidence_status[obs_id] = {
                 "status": "unavailable", "reason": resolved.unavailable.reason,
                 "kind": req.kind, "subject": req.subject, **unused,
@@ -400,19 +412,48 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
                 ctx["exhausted"].add((req.kind, req.subject, _normalize_focus(req.focus)))
             else:
                 ctx["exhausted"].add((req.kind, req.subject))
-            return
-        state.observations[obs_id] = screen.guard_text(req.kind, resolved.observation_text)
-        state.retrieval_results[obs_id] = resolved.packets
-        state.evidence_sources[obs_id] = evidence_sources(resolved.packets)
-        # Metadata-only records are shown to the brain (they guide the next
-        # request) but never ground a status change; they do not exhaust the kind.
-        state.evidence_status[obs_id] = {
-            "status": "metadata_only" if resolved.metadata_only else "ok",
-            "kind": req.kind, "subject": req.subject, **unused,
-        }
-        if state.as_of and req.kind == "market_state":
-            # Past price ratios: may strengthen, never eliminate.
-            state.evidence_status[obs_id]["can_eliminate"] = False
+            return [obs_id]
+
+        # One id per source. A kind with several sources words and packs each on its own.
+        several = len(resolved.items) > 1
+        held = []
+        for n, item in enumerate(resolved.items or [None]):
+            text = screen.guard_text(req.kind, described(item, req.focus) if several else resolved.observation_text)
+            packets = [resolved.packets[n]] if several else resolved.packets
+            item = replace(item, passage=screen.guard_text(req.kind, item.passage)) if item is not None else None
+            same = None
+            if item is not None and not state.fixed_hypotheses:
+                same = screen.find_duplicate(state.evidence, item)
+            if same is not None:
+                state.evidence[same], new = screen.merge(state.evidence[same], item)
+                if new:
+                    state.observations[same] += f"\n{new}"
+                    state.observation_log.append((same, f"(more from the same source)\n{text}"))
+                else:
+                    state.observation_log.append((same, "(this source again, nothing new)"))
+                timing["status"] = "merged" if not several else timing["status"]
+                held.append(same)
+                continue
+            obs_id = f"ev_{len(state.observations) + 1}"
+            add_observation(obs_id, text)
+            if item is not None:
+                state.evidence[obs_id] = replace(item, id=obs_id)
+            state.retrieval_results[obs_id] = packets
+            state.evidence_sources[obs_id] = evidence_sources(packets)
+            # Metadata-only records are shown to the brain (they guide the next
+            # request) but never ground a status change; they do not exhaust the kind.
+            stale = item is not None and item.status == "stale"
+            state.evidence_status[obs_id] = {
+                "status": "metadata_only" if resolved.metadata_only else "stale" if stale else "ok",
+                "kind": req.kind, "subject": req.subject, **unused,
+            }
+            if stale or (state.as_of and req.kind == "market_state"):
+                # Out of date, or past price ratios: may strengthen, never eliminate.
+                state.evidence_status[obs_id]["can_eliminate"] = False
+            held.append(obs_id)
+        if not state.fixed_hypotheses:
+            state.conflicts = screen.numeric_conflicts(state.evidence)
+        return held
 
     def act(_: _Tick) -> _Tick:
         requests, ctx["pending_actions"] = ctx["pending_actions"], []
@@ -441,8 +482,8 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
             results = list(pool.map(fetch, approved))
         state.timings["turns"][-1]["tool_wall_ms"] = _ms(begun)
         for req, (resolved, ms) in zip(approved, results):
-            record(req, resolved, ms)
-            tell(say_evidence(state, f"ev_{len(state.observations)}"))
+            for obs_id in record(req, resolved, ms):
+                tell(say_evidence(state, obs_id))
         return {"tick": state.iteration}
 
     def finalize(_: _Tick) -> _Tick:
@@ -506,7 +547,7 @@ def run_react_loop(query: str, *, brain=None, verifier=None,
         def has_quantitative_anchor(observation_ids) -> bool:
             for obs_id in observation_ids:
                 status = state.evidence_status.get(obs_id, {})
-                if (status.get("status") == "ok"
+                if (status.get("status") in ("ok", "stale")
                         and status.get("kind") in QUANTITATIVE_ANCHOR_KINDS):
                     return True
             return False

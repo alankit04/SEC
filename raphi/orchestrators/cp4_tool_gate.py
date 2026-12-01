@@ -9,7 +9,7 @@ from raphi.orchestrators.evidence_resolver import BRAIN_OFFERED_KINDS, FIXED_ANS
 MAX_PER_KIND = 3
 MAX_TOTAL_REQUESTS = 10
 # Slower and paid per call.
-MAX_PER_KIND_OVERRIDES = {"web_research": 2}
+MAX_PER_KIND_OVERRIDES = {"web_research": 2, "news": 2, "debt_and_leverage": 1}
 
 
 def check_request(request, state, counts: dict) -> tuple[bool, str]:

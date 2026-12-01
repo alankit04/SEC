@@ -103,7 +103,7 @@ def _firecrawl_fallback(tool_name: str, kwargs: dict) -> dict | list | None:
 # background event loop that every thread submits to.
 _CACHE_TTL_S = {"stock_detail": 60, "stock_news": 120, "sec_filings": 300,
                 "edgar_live_summary": 300, "xbrl_fundamentals": 3600, "price_history": 3600,
-                "web_research": 86_400}
+                "web_research": 86_400, "edgar_search_fulltext": 600, "debt_and_leverage": 3600}
 _cache_lock = threading.Lock()
 _cache_loop = None
 _cache = None
@@ -158,111 +158,10 @@ def call_tool(tool_name, **kwargs):
 
 
 def _call_tool(tool_name, **kwargs):
+    """Runs the tool in this process, from the library the MCP server also serves."""
     try:
-        if tool_name == "sec_filings":
-            from backend.edgar_live import get_recent_filings
-            ticker = kwargs["ticker"]
-            limit = kwargs.get("limit", 10)
-            as_of = kwargs.get("as_of")
-            results = get_recent_filings(
-                ticker,
-                # Domestic (10-K/10-Q/8-K) and foreign private issuer (20-F/40-F/6-K) forms.
-                forms=kwargs.get("forms") or ["10-K", "10-Q", "8-K", "20-F", "40-F", "6-K"],
-                days=kwargs.get("days", 180),
-                limit=limit,
-                as_of=as_of,
-            )
-            if results or as_of:
-                # A point-in-time query never falls back to an unbounded source.
-                return results
-            from backend.sec_data import SECData
-            return SECData(base_path=None).ticker_filings(ticker, limit=limit)
-
-        elif tool_name == "edgar_live_summary":
-            from backend.edgar_live import get_ticker_live_summary
-            ticker = kwargs["ticker"]
-            result = get_ticker_live_summary(ticker, days=kwargs.get("days", 90),
-                                             as_of=kwargs.get("as_of"))
-            if isinstance(result, dict):
-                result.setdefault("ticker", ticker)
-                result.setdefault("source_type", "sec")
-                result.setdefault("provider", "EDGAR live API")
-                result.setdefault("retrieved_at", _now_iso())
-            return result
-
-        elif tool_name == "xbrl_fundamentals":
-            from backend import point_in_time
-            return point_in_time.fundamentals_as_of(kwargs["ticker"], kwargs["as_of"])
-
-        elif tool_name == "web_research":
-            from backend import web_research
-            return web_research.research(kwargs["ticker"], kwargs["focus"])
-
-        elif tool_name == "price_history":
-            from backend import point_in_time
-            return point_in_time.market_state_as_of(kwargs["ticker"], kwargs["as_of"])
-
-        elif tool_name == "stock_detail":
-            from backend.market_data import MarketData
-            result = MarketData().stock_detail(kwargs["ticker"])
-            if isinstance(result, dict):
-                result.setdefault("ticker", kwargs["ticker"])
-                result.setdefault("source_type", "market")
-                result.setdefault("provider", "MarketData")
-                result.setdefault("retrieved_at", _now_iso())
-                result.setdefault("timestamp", result.get("retrieved_at"))
-            return result
-
-        elif tool_name == "stock_news":
-            from backend.market_data import MarketData
-            ticker = kwargs["ticker"]
-            results = MarketData().stock_news(ticker, limit=kwargs.get("limit", 5))
-            return {
-                "ticker":       ticker,
-                "source_type":  "news",
-                "provider":     "Yahoo Finance news via yfinance",
-                "retrieved_at": _now_iso(),
-                "items":        results or [],
-            }
-
-        elif tool_name == "portfolio_snapshot":
-            from backend.portfolio_manager import PortfolioManager
-            result = PortfolioManager().snapshot()
-            if isinstance(result, dict):
-                result.setdefault("source_type", "portfolio")
-                result.setdefault("provider", "PortfolioManager")
-                result.setdefault("retrieved_at", _now_iso())
-            return result
-
-        elif tool_name == "ml_signal":
-            from backend.market_data import MarketData
-            from backend.ml_model import SignalEngine
-            from backend.filing_classifier import FilingClassifier
-            ticker = kwargs["ticker"]
-            detail = MarketData().stock_detail(ticker)
-            funds = {
-                "pe_ratio":       detail.get("pe_ratio")       if isinstance(detail, dict) else None,
-                "revenue_growth": detail.get("revenue_growth") if isinstance(detail, dict) else None,
-            }
-            result = SignalEngine().train_and_predict(ticker, funds)
-            if isinstance(result, dict):
-                result.setdefault("ticker", ticker)
-                result.setdefault("source_type", "model")
-                result.setdefault("provider", "SignalEngine")
-                result.setdefault("retrieved_at", _now_iso())
-                result.setdefault("timestamp", result.get("retrieved_at"))
-            # Filing text classifier — text-based signal from SEC filings
-            filing_result = FilingClassifier.get().classify(ticker, financials=funds)
-            if isinstance(result, dict) and isinstance(filing_result, dict):
-                result["filing_signal"]     = filing_result.get("signal")
-                result["filing_confidence"] = filing_result.get("confidence")
-                result["filing_reason"]     = filing_result.get("reason")
-                result["filing_source"]     = filing_result.get("source")
-            return result
-
-        else:
-            return {"error": f"Unknown tool: {tool_name}"}
-
+        from backend.raphi_mcp_server import call_in_process
+        return call_in_process(tool_name, **kwargs)
     except Exception as e:
         return {"error": f"Tool {tool_name} unavailable: {e}"}
 

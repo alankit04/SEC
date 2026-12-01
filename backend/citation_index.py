@@ -378,6 +378,8 @@ class CitationIndex:
                 "url": row.get("url", ""),
                 "domain": _domain(row.get("url", "")),
                 "snippet": _snippet(text, clean_query),
+                "text": text,
+                "published_at": row.get("published_at", "") or "",
                 "ticker": row.get("ticker", ""),
                 "source_type": row.get("source_type", ""),
                 "provider": "RAPHI Citation Index",
@@ -415,6 +417,7 @@ class CitationIndex:
                 s.title,
                 s.url,
                 s.retrieved_at,
+                s.published_at,
                 ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', %s)) AS score
             FROM citation_chunks c
             JOIN citation_sources s ON s.id = c.source_id
@@ -431,7 +434,7 @@ class CitationIndex:
         terms = " OR ".join(re.findall(r"[A-Za-z0-9]{3,}", query)) or query
         clauses = ["citation_fts MATCH ?"]
         params: list[Any] = [terms]
-        clauses.append("f.user_scope = ?")
+        clauses.append("s.user_scope = ?")   # older index files have no scope column in the FTS table
         params.append(user_scope)
         if ticker:
             clauses.append("f.ticker = ?")
@@ -448,6 +451,7 @@ class CitationIndex:
                 f.title,
                 f.url,
                 s.retrieved_at,
+                s.published_at,
                 bm25(citation_fts) AS score
             FROM citation_fts f
             JOIN citation_sources s ON s.id = f.source_id

@@ -29,6 +29,7 @@ from raphi.orchestrators.tool_executor import call_tool
 EVIDENCE_KINDS = {
     "filing_disclosure", "financial_fundamentals", "material_events",
     "market_state", "model_signal", "portfolio_context", "web_research",
+    "filing_search", "debt_and_leverage", "news",
 }
 
 # The kinds the reasoning brain may request. model_signal is excluded: it makes a
@@ -37,12 +38,13 @@ EVIDENCE_KINDS = {
 BRAIN_OFFERED_KINDS = EVIDENCE_KINDS - {"model_signal"}
 # Training and exam runs (fixed answers, usually dated) keep the kinds they were built
 # with; today's web would also leak what happened after the question's date.
-FIXED_ANSWER_KINDS = BRAIN_OFFERED_KINDS - {"web_research"}
+FIXED_ANSWER_KINDS = frozenset({
+    "filing_disclosure", "financial_fundamentals", "material_events", "market_state", "portfolio_context"})
 
 # Kinds that only have a CURRENT data source (the user's live portfolio, the live
 # model signal). For an as_of query they fail loudly instead of leaking
 # post-as_of information.
-NO_POINT_IN_TIME_SOURCE = frozenset({"portfolio_context", "model_signal", "web_research"})
+NO_POINT_IN_TIME_SOURCE = frozenset({"portfolio_context", "model_signal", "web_research", "filing_search", "news"})
 
 DEFAULT_TIMEOUT_S = 30.0
 
@@ -63,8 +65,12 @@ def _resolve_web(request, as_of: str | None = None) -> ResolvedEvidence:
     return normalizer.normalize_web(adapters.web_research(request, as_of, _tools, day=_today()))
 
 
+def _route(adapter, normalize):
+    return lambda request, as_of=None: normalize(adapter(request, as_of, _tools))
+
+
 def _tool_route(adapter):
-    return lambda request, as_of=None: normalizer.normalize_tool(adapter(request, as_of, _tools))
+    return _route(adapter, normalizer.normalize_tool)
 
 
 _ROUTES = {
@@ -74,6 +80,9 @@ _ROUTES = {
     "market_state":           _tool_route(adapters.market_state),
     "model_signal":           _tool_route(adapters.model_signal),
     "portfolio_context":      _tool_route(adapters.portfolio_context),
+    "filing_search":          _route(adapters.filing_search, normalizer.normalize_filing_search),
+    "debt_and_leverage":      _route(adapters.debt_and_leverage, normalizer.normalize_debt),
+    "news":                   _route(adapters.news, normalizer.normalize_news),
     "web_research":           lambda request, as_of=None: _resolve_web(request, as_of),
 }
 

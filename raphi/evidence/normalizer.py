@@ -4,10 +4,12 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
+from backend.web_research import publisher_of
+from raphi.evidence import screen
 from raphi.evidence.contract import (
-    METADATA_ONLY, OK, T1_COMPANY, T4_OTHER, Evidence, Fact, Source,
+    METADATA_ONLY, OK, T1_COMPANY, T2_REGULATOR, T4_OTHER, Evidence, Fact, Source, tier_of,
 )
-from raphi.evidence.passages import _clip_to_sentences
+from raphi.evidence.passages import _clip_to_sentences, _focus_patterns
 from raphi.evidence.result import ResolvedEvidence, Retrieved, unavailable_result
 
 # Fields worth surfacing to the brain as observation text (when present).
@@ -25,6 +27,7 @@ _IDENTIFIER_KEYS = frozenset({
     "canonical_url", "query_used", "timestamp", "period_days", "days", "as_of",
 })
 
+_MAX_ITEMS = 3
 _RECORDS_SHOWN = 5
 _RECORDS_NOTE = "Records are filing metadata only; filing text was not retrieved."
 
@@ -297,16 +300,110 @@ def normalize_filing(got: Retrieved) -> ResolvedEvidence:
         packets=[packet], items=[item])
 
 
+def described(item: Evidence, focus: str) -> str:
+    """One source as the brain sees it. Only what follows the first line is evidence."""
+    src = item.source
+    dated = f", {item.published_at}" if item.published_at else ", undated"
+    stale = ", STALE: may inform, cannot eliminate" if item.status == "stale" else ""
+    return f"[{item.kind} | {src.publisher} {src.doc_type}{dated}, tier {src.tier}{stale} | focus: {focus}]\n{item.passage}"
+
+
+def _items_result(items: list[Evidence], packets: list, focus: str, not_used=()) -> ResolvedEvidence:
+    return ResolvedEvidence(observation_text="\n\n".join(described(i, focus) for i in items),
+                            packets=packets, not_used=list(not_used), items=items)
+
+
+def normalize_debt(got: Retrieved) -> ResolvedEvidence:
+    result, latest = got.payload["result"], got.payload["latest"]
+    if not isinstance(result, dict) or result.get("error"):
+        return unavailable_result(got.kind, got.subject, "tool_error",
+                                  str((result or {}).get("error") if isinstance(result, dict) else "no result"))
+    if not result.get("summary"):
+        return unavailable_result(got.kind, got.subject, "empty_result", "no current debt figures are tagged in its filings")
+    item = Evidence(
+        id="", kind=got.kind, subject=got.subject, passage=result["summary"],
+        facts=[Fact(f["name"], float(f["value"]), f["unit"], f["period"]) for f in result.get("facts") or []],
+        source=Source(str(result.get("url") or ""), "SEC EDGAR", "XBRL", T1_COMPANY),
+        published_at=str(result.get("filed") or ""), retrieved_at=_now(),
+        status=screen.filing_status("10-Q", str(result.get("report_date") or ""), latest))
+    return _items_result([item], [{"ticker": got.subject, "source_type": "sec", **{k: result.get(k) for k in (
+        "form", "filed", "accession", "url", "report_date")}, "raw_excerpt": result["summary"]}], got.focus)
+
+
+def normalize_filing_search(got: Retrieved) -> ResolvedEvidence:
+    if got.unavailable is not None:
+        u = got.unavailable
+        return unavailable_result(u.kind, u.subject, u.reason, u.detail)
+    items, packets = [], []
+    for hit in got.payload["hits"]:
+        form, filed = str(hit.get("form") or ""), str(hit.get("filed") or "")
+        items.append(Evidence(
+            id="", kind=got.kind, subject=got.subject, passage=hit["passages"],
+            source=Source(str(hit.get("url") or ""), "SEC EDGAR", form, T1_COMPANY), published_at=filed,
+            retrieved_at=_now(), status=screen.filing_status(form, str(hit.get("report_date") or ""),
+                                                             got.payload["latest"], filed=filed)))
+        packets.append({"ticker": got.subject, "source_type": "sec", "raw_excerpt": hit["passages"],
+                        **{k: hit.get(k) for k in ("form", "filed", "accession", "url", "document", "report_date")}})
+    return _items_result(items, packets, got.focus)
+
+
+def normalize_news(got: Retrieved) -> ResolvedEvidence:
+    result = got.payload
+    if not isinstance(result, dict) or result.get("error"):
+        return unavailable_result(got.kind, got.subject, "tool_error",
+                                  str(result.get("error")) if isinstance(result, dict) else "no result")
+    items, packets = [], []
+    terms, _ = _focus_patterns(got.focus)
+    for n in result.get("items") or []:
+        title, summary = " ".join(str(n.get("title") or "").split()), " ".join(str(n.get("summary") or "").split())
+        url, published = str(n.get("url") or ""), str(n.get("published_at") or "")[:10]
+        if not title or not url.startswith("https://") or (terms and not any(t.search(f"{title} {summary}") for t in terms)):
+            continue
+        publisher = str(n.get("publisher") or "")
+        passage = f"{title}. {summary}".strip() if summary else title
+        items.append(Evidence(
+            id="", kind=got.kind, subject=got.subject, passage=passage,
+            source=Source(url, publisher or "news", "news", tier_of(url, publisher=publisher)),
+            published_at=published, retrieved_at=str(result.get("retrieved_at") or _now()),
+            status=screen.dated_status(published, screen.NEWS_MAX_AGE_DAYS)))
+        packets.append({"ticker": got.subject, "source_type": "web", "publisher": publisher or "news", "published": published,
+                        "url": url, "tier": items[-1].source.tier, "raw_excerpt": passage})
+    if not items:
+        return unavailable_result(got.kind, got.subject, "no_matching_passage", f"no recent headline mentions {got.focus!r}")
+    order = sorted(range(len(items)), key=lambda i: items[i].published_at, reverse=True)
+    order.sort(key=lambda i: items[i].source.tier)
+    order = order[:_MAX_ITEMS]
+    return _items_result([items[i] for i in order], [packets[i] for i in order], got.focus)
+
+
 def normalize_web(got: Retrieved) -> ResolvedEvidence:
+    if got.unavailable is not None:
+        u = got.unavailable
+        return unavailable_result(u.kind, u.subject, u.reason, u.detail, got.not_used)
     result = got.payload if isinstance(got.payload, dict) else {"error": "no result"}
     not_used = list(result.get("not_used") or [])
     if result.get("error"):
         # Nothing on this focus: another focus may still work. A failed search may not.
         reason = "no_matching_passage" if result.get("reason") == "no_web_results" else "tool_error"
         return unavailable_result(got.kind, got.subject, reason, str(result["error"]), not_used)
-    packets = result.get("results") or []
-    parts = [f"Source {i}: {p['publisher']} (tier {p['tier']}), published {p['published']}, {p['url']}\n{p['raw_excerpt']}"
-             for i, p in enumerate(packets, 1)]
-    return ResolvedEvidence(
-        observation_text=f"[web_research | focus: {got.focus}] {len(packets)} source(s)\n" + "\n\n".join(parts),
-        packets=packets, not_used=not_used)
+    rows = [{"url": r["url"], "published": str(r.get("published_at") or "")[:10], "text": r["passages"],
+             "publisher": publisher_of(r["url"])} for r in result.get("index") or []]
+    rows += [{"url": r["url"], "published": str(r.get("published") or "")[:10], "text": r["raw_excerpt"],
+              "publisher": r.get("publisher") or publisher_of(r["url"]), "tier": r.get("tier")}
+             for r in result.get("results") or []]
+    items, packets = [], []
+    for r in rows:
+        # A live page was already checked against this company's own hosts (tier 1 there
+        # = regulator or company IR = T2 here); an indexed one is judged by its address.
+        tier = T2_REGULATOR if r.get("tier") == 1 else tier_of(r["url"])
+        if r.get("tier") == 1 and tier_of(r["url"]) == T1_COMPANY:
+            tier = T1_COMPANY
+        items.append(Evidence(
+            id="", kind=got.kind, subject=got.subject, passage=r["text"],
+            source=Source(r["url"], r["publisher"], "web", tier), published_at=r["published"], retrieved_at=_now(),
+            status=screen.dated_status(r["published"], screen.WEB_MAX_AGE_DAYS)))
+        packets.append({"ticker": got.subject, "source_type": "web", "publisher": r["publisher"],
+                        "published": r["published"], "url": r["url"], "tier": tier, "raw_excerpt": r["text"]})
+    if not items:
+        return unavailable_result(got.kind, got.subject, "empty_result", "no web source was returned", not_used)
+    return _items_result(items[:_MAX_ITEMS], packets[:_MAX_ITEMS], got.focus, not_used)

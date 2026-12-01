@@ -12,6 +12,7 @@ def test_kinds_are_the_evidence_ontology():
     assert er.EVIDENCE_KINDS == {
         "filing_disclosure", "financial_fundamentals", "material_events",
         "market_state", "model_signal", "portfolio_context", "web_research",
+        "filing_search", "debt_and_leverage", "news",
     }
 
 
