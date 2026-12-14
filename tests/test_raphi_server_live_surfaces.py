@@ -27,6 +27,22 @@ ACTION_HEADERS = {
 }
 
 
+def test_security_headers_cover_ui_and_api_responses():
+    client = TestClient(raphi_server.app)
+
+    for path in ("/", "/api/health"):
+        response = client.get(path, headers=API_HEADERS)
+
+        assert response.status_code == 200
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+        assert response.headers["content-security-policy"] == (
+            "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+        )
+
+
 class FakeMarket:
     def ohlcv(self, ticker, period="1y"):
         idx = pd.date_range("2025-01-01", periods=80, freq="D")

@@ -85,3 +85,6 @@ docs/landing/.next/
 # Agent run reports and screenshots; run ledger
 .codex-runs/
 eval_runs.jsonl
+
+# per-user sign-in store (scrypt hashes)
+.secrets/

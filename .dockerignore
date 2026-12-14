@@ -14,3 +14,18 @@ __pycache__
 docs/landing/node_modules
 docs/landing/.next
 node_modules
+
+# ── never in the image: data, secrets, user state, logs ──
+data/
+.secrets/
+.env.*
+*.env
+settings.json
+portfolio.json
+*.log
+eval_runs.jsonl
+*.pem
+*.key
+tests/
+docs/
+__pycache__/

@@ -231,6 +231,13 @@ def test_legacy_chat_agentic_off_by_default(monkeypatch):
     monkeypatch.delenv("RAPHI_LEGACY_CHAT_AGENTIC", raising=False)
     assert server._legacy_chat_agentic_enabled() is False
     fake_agent = _patch_chat(monkeypatch)
+    # With LEGACY_CHAT_AGENTIC off, chat routes through the ReAct loop;
+    # provide a scripted brain so no live Claude call is made.
+    import raphi.memory.ticker_registry as _tr
+    monkeypatch.setattr(_tr, "validate_ticker",
+                        lambda t: {"ticker": t.upper(), "valid": t.upper() == "NVDA", "errors": []})
+    monkeypatch.setattr(react_loop, "get_brain",
+                        lambda: ScriptedBrain(outputs=["Answer: I cannot determine this.\nCites:\n"]))
     resp = _post_chat()
     assert resp.status_code == 200
     assert "event: error" not in resp.text

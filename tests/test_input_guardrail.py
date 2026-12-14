@@ -107,7 +107,9 @@ def test_general_query_short_circuits_the_loop():
     assert "No tickers detected" not in data["final_answer"]
 
 
-def test_finance_query_still_enters_the_loop():
+def test_finance_query_still_enters_the_loop(monkeypatch):
+    # Opt out of the ReAct loop so this test doesn't attempt a live Claude call.
+    monkeypatch.setenv("RAPHI_REACT_LOOP", "0")
     resp = _client().post(
         "/api/agentic/query", json={"query": "Show me SEC filings for NVDA"}, headers=_HEADERS
     )

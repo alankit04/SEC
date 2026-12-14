@@ -212,7 +212,7 @@ fieldset { border: 0; min-width: 0; }
 .notif-dot { display: none; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--uncertain); }
 .avatar { width: 28px; height: 28px; margin-left: var(--sp-1); border-radius: 50%; border: 1px solid var(--control); display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: var(--fs-12); font-weight: 500; color: var(--text-2); }
 
-.app-body { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--rightpanel-w); grid-template-areas: "nav main aside"; overflow: hidden; }
+.app-body { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-areas: "nav main"; overflow: hidden; }
 
 .sidebar { grid-area: nav; border-right: 1px solid var(--border); padding: var(--sp-4) 0 0; display: flex; flex-direction: column; overflow-y: auto; background: var(--surface); }
 .nav-group { margin-bottom: var(--sp-4); }
@@ -612,7 +612,7 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
   .ticker-pick { width: 100%; }
   .ticker-pick .form-input { flex: 1; }
   .console-input-row { padding-bottom: var(--sp-3); }
-  #page-ask .page-title p { display: none; }
+  #page-research .chat-pane-header p.lede { display: none; }
   .console-input { min-height: 44px; font-size: var(--fs-16); }
   .toast { right: var(--sp-4); left: var(--sp-4); max-width: none; }
   .statusbar #agentCallStatus { display: none; }
@@ -620,6 +620,57 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+/* ======================================================
+   RESEARCH SPLIT LAYOUT
+   ====================================================== */
+/* Override .page defaults for research page */
+#page-research { padding: 0 !important; max-width: none !important; overflow: hidden !important; }
+#page-research.active { display: flex !important; flex-direction: column; height: calc(100vh - var(--topbar-h) - var(--statusbar-h)); }
+.research-split { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+/* Chat pane (left, flex-1) */
+.chat-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.chat-pane-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-6) var(--sp-6) var(--sp-4); flex-shrink: 0; border-bottom: 1px solid var(--border); }
+.chat-pane-header .page-h1 { font-size: var(--fs-20); }
+.chat-pane .console-messages { flex: 1; overflow-y: auto; padding: var(--sp-4) var(--sp-6); }
+.chat-pane .console-input-row { flex-shrink: 0; padding: var(--sp-3) var(--sp-6) var(--sp-4); border-top: 1px solid var(--border); }
+.chat-pane .sec-stats { font-size: var(--fs-12); color: var(--text-3); margin-top: var(--sp-2); }
+
+/* Context pane (right, 400px fixed) */
+.ctx-pane { width: 400px; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; background: var(--surface); }
+.ctx-pane-header { flex-shrink: 0; padding: var(--sp-3) var(--sp-4) 0; border-bottom: 1px solid var(--border); }
+.ctx-ticker-row { display: flex; align-items: center; gap: var(--sp-2); padding-bottom: var(--sp-3); flex-wrap: wrap; }
+.ctx-ticker-row .ticker-pick .form-input { width: 90px; }
+.ctx-tabs { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4); }
+.ctx-tabs::-webkit-scrollbar { display: none; }
+.ctx-tabs .tab { height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-13); border-radius: 0; border-bottom: 2px solid transparent; color: var(--text-2); flex-shrink: 0; margin-bottom: -1px; }
+.ctx-tabs .tab.active { color: var(--text-1); border-bottom-color: var(--accent); font-weight: 500; }
+.ctx-pane-scroll { flex: 1; overflow-y: auto; padding: var(--sp-4); }
+
+/* Context panels inside ctx-pane */
+.ctx-panel { display: none; }
+.ctx-panel.ctx-visible { display: block; }
+.ctx-panel .page-header { padding-bottom: var(--sp-3); margin-bottom: var(--sp-4); flex-direction: column; align-items: flex-start; gap: var(--sp-1); border-bottom: 1px solid var(--border); }
+.ctx-panel .page-title { max-width: none; }
+.ctx-panel .page-actions { flex-wrap: wrap; }
+.ctx-panel .page-h1 { font-size: var(--fs-16); }
+.ctx-panel .ticker-line { align-items: center; }
+
+/* Watchlist section in ctx-pane */
+.ctx-watchlist { margin-top: var(--sp-6); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.ctx-watchlist-title { font-size: var(--fs-13); font-weight: 600; padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-1); color: var(--text-1); }
+.ctx-markets { margin-top: var(--sp-4); }
+.ctx-markets .rp-title { font-size: var(--fs-12); padding-bottom: var(--sp-1); margin-bottom: var(--sp-1); }
+
+/* Hide the old right panel globally (ctx-pane replaces it) */
+.right-panel { display: none !important; }
+
+/* Mobile: stack panes vertically when narrow */
+@media (max-width: 768px) {
+  .research-split { flex-direction: column; }
+  .ctx-pane { width: 100%; border-left: 0; border-top: 1px solid var(--border); height: 50vh; flex-shrink: 0; }
+}
+
 </style>
 </head>
 <body>
@@ -674,6 +725,10 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
         <label class="form-label" for="loginEmail">Work email</label>
         <input class="form-input" type="email" id="loginEmail" placeholder="name@company.com" autocomplete="email" aria-describedby="loginError">
       </div>
+      <div class="form-group">
+        <label class="form-label" for="loginAccessCode">Access code</label>
+        <input class="form-input" type="password" id="loginAccessCode" placeholder="Your personal access code" autocomplete="current-password" maxlength="256">
+      </div>
       <div id="loginError" class="form-error" role="alert" style="display:none;"></div>
       <button class="btn-primary btn-block" id="loginBtn" type="submit">Continue</button>
     </form>
@@ -724,7 +779,7 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
     <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="sidebarNav" aria-label="Pages menu" onclick="toggleNav()">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
-    <button class="topbar-logo" type="button" aria-label="RAPHI, go to dashboard" onclick="goHome(event)">
+    <button class="topbar-logo" type="button" aria-label="RAPHI, go to research" onclick="goHome(event)">
       <span class="topbar-logomark" aria-hidden="true">R</span>
       <span class="topbar-name">RAPHI</span>
     </button>
@@ -750,27 +805,24 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 
   <div class="app-body">
     <nav class="sidebar" id="sidebarNav" aria-label="Pages">
-      <div class="nav-group" role="group" aria-labelledby="navResearch">
-        <div class="sidebar-section-label" id="navResearch">Research</div>
-        <button type="button" class="nav-item active" aria-current="page" onclick="switchPage('dashboard')">Dashboard</button>
-        <button type="button" class="nav-item" onclick="switchPage('ask')">Ask RAPHI</button>
-        <button type="button" class="nav-item" onclick="switchPage('stock')">Stock Analysis</button>
-        <button type="button" class="nav-item" onclick="switchPage('signals')">Market Signals <span class="nav-badge"></span></button>
-        <button type="button" class="nav-item" onclick="switchPage('news')">News &amp; Sentiment</button>
-      </div>
-      <div class="nav-group" role="group" aria-labelledby="navPortfolio">
-        <div class="sidebar-section-label" id="navPortfolio">Portfolio</div>
-        <button type="button" class="nav-item" onclick="switchPage('portfolio')">Portfolio Risk</button>
-        <button type="button" class="nav-item" onclick="switchPage('shap')">Explainability</button>
-        <button type="button" class="nav-item" onclick="switchPage('memo')">Decision Memo</button>
-        <button type="button" class="nav-item" id="nav-convictions" onclick="switchPage('convictions')">Conviction Ledger <span id="nav-pending-count" class="nav-count" style="display:none;"></span></button>
-      </div>
-      <div class="nav-group" role="group" aria-labelledby="navTools">
-        <div class="sidebar-section-label" id="navTools">Tools</div>
-        <button type="button" class="nav-item" onclick="switchPage('research')">Research Workspace</button>
-        <button type="button" class="nav-item" onclick="switchPage('alerts')">Alerts Center <span class="nav-badge"></span></button>
-        <button type="button" class="nav-item" onclick="switchPage('models')">Model Monitoring</button>
-        <button type="button" class="nav-item" onclick="switchPage('settings')">Settings &amp; API</button>
+      <div class="nav-group" role="group">
+        <button type="button" class="nav-item active" aria-current="page" onclick="switchPage('research')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          Research
+        </button>
+        <button type="button" class="nav-item" onclick="switchPage('portfolio')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+          Portfolio
+        </button>
+        <button type="button" class="nav-item" id="nav-convictions" onclick="switchPage('convictions')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Convictions
+          <span id="nav-pending-count" class="nav-count" style="display:none;"></span>
+        </button>
+        <button type="button" class="nav-item" onclick="switchPage('settings')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+          Settings
+        </button>
       </div>
       <div class="sidebar-footer">
         <span class="user-line" id="sidebarUser"></span>
@@ -781,128 +833,143 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 
     <main class="main-content" id="mainContent" tabindex="-1">
 
-      <!-- PAGE: DASHBOARD -->
-      <div id="page-dashboard" class="page active">
-        <header class="page-header">
-          <div class="page-title">
-            <h1 class="page-h1">Dashboard</h1>
-            <p id="dashRefreshInfo" aria-live="polite">Loading market data…</p>
-          </div>
-          <div class="page-actions">
-            <button type="button" class="btn-ghost btn-sm" id="refreshBtn" onclick="manualRefresh()">Refresh</button>
-            <button type="button" class="btn-ghost btn-sm" onclick="exportDashboardReport()">Export JSON</button>
-          </div>
-        </header>
+      <!-- PAGE: RESEARCH (home - split pane) -->
+      <div id="page-research" class="page active">
+        <div class="research-split">
 
-        <div class="metric-grid">
-          <div class="metric-card">
-            <div class="metric-label">Portfolio return</div>
-            <div class="metric-value" id="mc-alpha">—</div>
-            <div class="metric-change" id="mc-alpha-sub">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Model signals</div>
-            <div class="metric-value" id="mc-signals">—</div>
-            <div class="metric-change" id="mc-signals-sub">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Portfolio VaR (95%)</div>
-            <div class="metric-value" id="mc-var">—</div>
-            <div class="metric-change" id="mc-var-sub">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Model accuracy</div>
-            <div class="metric-value" id="mc-accuracy">—</div>
-            <div class="metric-change" id="mc-accuracy-sub">—</div>
-          </div>
-        </div>
-
-        <section class="card section-gap" aria-labelledby="dashPosH">
-          <div class="card-header"><h2 class="card-title" id="dashPosH">Positions</h2><div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="toggleDashboardPositionFilter()">Losses only</button><button type="button" class="btn-ghost btn-sm" onclick="exportPortfolioPositions()">Export JSON</button></div></div>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="Positions table">
-          <table class="data-table">
-            <thead><tr><th scope="col">Ticker</th><th scope="col">Direction</th><th scope="col">Entry</th><th scope="col">Current</th><th scope="col">P&amp;L</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
-            <tbody id="dashPositionsBody">
-              <tr><td colspan="6" class="td-empty">Loading positions…</td></tr>
-            </tbody>
-          </table>
-          </div>
-        </section>
-
-        <div class="grid-2">
-          <section class="card" aria-labelledby="dashConvH">
-            <div class="card-header"><h2 class="card-title" id="dashConvH">Recent research views</h2><button type="button" class="btn-ghost btn-sm" onclick="switchPage('convictions')">Open ledger</button></div>
-            <div id="dashRecentViews" aria-live="polite"><div class="state-loading">Loading recent views…</div></div>
-          </section>
-          <section class="card" aria-labelledby="dashCovH">
-            <div class="card-header"><h2 class="card-title" id="dashCovH">Local SEC dataset</h2></div>
-            <div class="kv-list">
-              <div class="kv-row"><span class="kv-k">Quarters</span><span id="dashSecQuarters">Loading…</span></div>
-              <div class="kv-row"><span class="kv-k">Companies</span><span id="dashSecCompanies">—</span></div>
-              <div class="kv-row"><span class="kv-k">Filings</span><span id="dashSecFilings">—</span></div>
+          <!-- CHAT PANE (left) -->
+          <div class="chat-pane">
+            <div class="chat-pane-header">
+              <h1 class="page-h1">Research</h1>
+              <div style="display:flex;align-items:center;gap:var(--sp-2);">
+                <button id="newThreadBtn" type="button" class="btn-ghost btn-sm" onclick="newChatThread()">New thread</button>
+              </div>
             </div>
-          </section>
-        </div>
-      </div>
-
-      <!-- PAGE: ASK RAPHI -->
-      <div id="page-ask" class="page">
-        <header class="page-header">
-          <div class="page-title">
-            <h1 class="page-h1">Ask RAPHI</h1>
-            <p>Answers come from filings and market data. Each answer lists the hypotheses tested and the evidence used, and is marked uncertain when the evidence does not settle the question.</p>
-          </div>
-          <div class="page-actions">
-            <button id="newThreadBtn" type="button" class="btn-ghost btn-sm" onclick="newChatThread()">New thread</button>
-          </div>
-        </header>
-        <div class="console-area">
-          <div class="console-messages" id="consoleMessages" aria-live="polite">
-            <div class="console-intro">
-              <h2 class="section-label">Ask a research question</h2>
-              <p class="small">Name a ticker and say what you want checked. Examples:</p>
-              <ul class="example-list">
-                <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">Is AAPL's supply-chain concentration a material risk?</button></li>
-                <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">Compare NVDA and AMD revenue trends</button></li>
-                <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">Does MSFT's 10-K describe customer concentration risk?</button></li>
-              </ul>
+            <div class="console-messages" id="consoleMessages" aria-live="polite">
+              <div class="console-intro">
+                <h2 class="section-label">Ask a research question</h2>
+                <p class="small">Name a ticker and say what you want to know. The answer lists the hypotheses tested and the SEC filing excerpts used.</p>
+                <ul class="example-list">
+                  <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">Is AAPL's supply-chain concentration a material risk?</button></li>
+                  <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">Compare NVDA and AMD revenue trends</button></li>
+                  <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">Does MSFT's 10-K describe customer concentration risk?</button></li>
+                  <li><button type="button" class="example-q" onclick="fillAskExample(this.textContent)">What does TSLA say about demand risk in its latest 10-K?</button></li>
+                </ul>
+                <div class="sec-stats" id="researchSecStats"></div>
+              </div>
+            </div>
+            <div class="console-input-row">
+              <label class="sr-only" for="askInput">Research question</label>
+              <textarea class="console-input" id="askInput" placeholder="Ask about a ticker, filing, signal or portfolio risk" rows="2"></textarea>
+              <button type="button" class="console-send" id="chatSendBtn" onclick="sendChat()">Ask
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
-          <div class="console-input-row">
-            <label class="sr-only" for="askInput">Research question</label>
-            <textarea class="console-input" id="askInput" placeholder="Ask about a ticker, filing, signal or portfolio risk" rows="2"></textarea>
-            <button type="button" class="console-send" onclick="sendChat()">Ask
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
-          </div>
-        </div>
-      </div>
 
-      <!-- PAGE: STOCK ANALYSIS -->
-      <div id="page-stock" class="page">
-        <header class="page-header">
-          <div class="page-title">
-            <div class="ticker-line">
-              <h1 class="page-h1">Stock analysis</h1>
-              <span class="mono"></span>
-              <span class="badge badge-blue" hidden></span>
+          <!-- CONTEXT PANE (right, 400px) -->
+          <div class="ctx-pane">
+            <div class="ctx-pane-header">
+              <div class="ctx-ticker-row">
+                <form class="ticker-pick" onsubmit="return pickStockTicker(this)" novalidate>
+                  <label class="sr-only" for="stockTickerPick">Ticker</label>
+                  <input class="form-input form-input-sm" id="stockTickerPick" name="ticker" placeholder="Ticker" autocomplete="off" spellcheck="false" maxlength="8">
+                  <button type="submit" class="btn-ghost btn-sm">Load</button>
+                </form>
+                <button type="button" class="btn-teal btn-sm" id="stockAddBtn" disabled title="Load a ticker first" onclick="addCurrentStockToPortfolio()">Add</button>
+                <button type="button" class="btn-primary btn-sm" id="stockMemoBtn" disabled title="Load a ticker first" onclick="generateMemoForCurrentStock()">Memo</button>
+              </div>
+              <div class="ctx-tabs" id="contextTabs" role="tablist" aria-label="Context panel views">
+                <button type="button" class="tab active" role="tab" aria-selected="true" tabindex="0" data-tab="overview" onclick="activateContextTab('overview')">Overview</button>
+                <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="news" onclick="activateContextTab('news')">News</button>
+                <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="signals" onclick="activateContextTab('signals')">Signals</button>
+                <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="shap" onclick="activateContextTab('shap')">SHAP</button>
+              </div>
             </div>
-            <p>Choose a ticker to load price, filings and the model signal.</p>
-          </div>
-          <div class="page-actions">
-            <form class="ticker-pick" onsubmit="return pickStockTicker(this)" novalidate>
-              <label class="sr-only" for="stockTickerPick">Ticker</label>
-              <input class="form-input form-input-sm" id="stockTickerPick" name="ticker" placeholder="Ticker" autocomplete="off" spellcheck="false" maxlength="8">
-              <button type="submit" class="btn-ghost btn-sm">Load</button>
-            </form>
-            <button type="button" class="btn-teal btn-sm" id="stockAddBtn" disabled title="Load a ticker first" onclick="addCurrentStockToPortfolio()">Add to portfolio</button>
-            <button type="button" class="btn-primary btn-sm" id="stockMemoBtn" disabled title="Load a ticker first" onclick="generateMemoForCurrentStock()">Generate memo</button>
-          </div>
-        </header>
-        <div class="tabs" role="tablist" aria-label="Stock views">
-          <button type="button" class="tab active" role="tab" aria-selected="true">Overview</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Technicals</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Fundamentals</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Options Flow</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">SEC Filings</button>
-        </div>
-      </div>
+
+            <div class="ctx-pane-scroll" id="ctxPaneScroll">
+
+              <!-- OVERVIEW: Stock analysis -->
+              <div id="page-stock" class="ctx-panel ctx-visible">
+                <header class="page-header">
+                  <div class="page-title">
+                    <div class="ticker-line">
+                      <h1 class="page-h1">Stock</h1>
+                      <span class="mono"></span>
+                      <span class="badge badge-blue" hidden></span>
+                    </div>
+                    <p>Load a ticker to see price, filings and model signal.</p>
+                  </div>
+                </header>
+                <div class="tabs" role="tablist" aria-label="Stock views">
+                  <button type="button" class="tab active" role="tab" aria-selected="true">Overview</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Technicals</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Fundamentals</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Options Flow</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">SEC Filings</button>
+                </div>
+              </div>
+
+              <!-- NEWS TAB -->
+              <div id="page-news" class="ctx-panel">
+                <header class="page-header">
+                  <div class="page-title"><h1 class="page-h1">News &amp; Sentiment</h1><p>Headlines with sentiment labels</p></div>
+                  <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="filterNewsSources()">Filter by sentiment</button></div>
+                </header>
+                <section class="card section-gap" id="newsSentimentBlock" style="display:none;" aria-labelledby="newsSentH">
+                  <div class="card-header"><h2 class="card-title" id="newsSentH">Market sentiment</h2></div>
+                  <div style="display:flex;align-items:baseline;gap:12px;">
+                    <span id="newsSentimentValue" class="sentiment-figure">—</span>
+                    <span class="small" id="newsSentimentLabel" style="color:var(--text-3);"></span>
+                  </div>
+                </section>
+                <div class="news-feed" id="newsFeed" aria-live="polite"><div class="state-loading">Loading news…</div></div>
+              </div>
+
+              <!-- SIGNALS TAB -->
+              <div id="page-signals" class="ctx-panel">
+                <header class="page-header">
+                  <div class="page-title"><h1 class="page-h1">Market signals</h1><p aria-live="polite">Model signals are research context, not investment advice.</p></div>
+                  <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="cycleSignalFilter()">Next asset class</button><button type="button" class="btn-primary btn-sm" onclick="createSignalFromCurrentTicker()">Signal for ticker</button></div>
+                </header>
+                <div class="tabs" role="tablist" aria-label="Asset class"><button type="button" class="tab active" role="tab" aria-selected="true">All</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Equities</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Macro</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Crypto</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Fixed Income</button></div>
+              </div>
+
+              <!-- SHAP TAB -->
+              <div id="page-shap" class="ctx-panel">
+                <header class="page-header">
+                  <div class="page-title"><h1 class="page-h1">Explainability</h1><p>SHAP feature attribution for the model signal</p></div>
+                  <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="exportShapReport()">Export JSON</button></div>
+                </header>
+                <div class="tabs" role="tablist" aria-label="Explainability views"><button type="button" class="tab active" role="tab" aria-selected="true">Forecast</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Portfolio Drivers</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Model Comparison</button></div>
+              </div>
+
+              <!-- WATCHLIST (always visible at bottom of overview) -->
+              <div class="ctx-watchlist" id="ctxWatchlist">
+                <div class="ctx-watchlist-title">Watchlist</div>
+                <div id="rpWatchlist" class="rp-list" aria-live="polite"><p class="rp-empty">Loading watchlist…</p></div>
+                <form class="watch-add" onsubmit="return addWatchlistTicker(this)" novalidate>
+                  <label class="sr-only" for="watchlistAddInput">Ticker to add to watchlist</label>
+                  <input class="form-input form-input-sm" id="watchlistAddInput" name="ticker" placeholder="Add ticker" autocomplete="off" spellcheck="false" maxlength="8" aria-describedby="watchlistMsg">
+                  <button type="submit" class="btn-ghost btn-sm">Add</button>
+                </form>
+                <p id="watchlistMsg" class="field-msg" role="status"></p>
+
+                <div class="ctx-markets">
+                  <div class="ctx-watchlist-title" style="margin-top:var(--sp-4);">Markets</div>
+                  <dl class="rp-list">
+                    <div class="rp-row"><dt>S&amp;P 500</dt><dd id="rp-sp500">—</dd></div>
+                    <div class="rp-row"><dt>Nasdaq</dt><dd id="rp-nasdaq">—</dd></div>
+                    <div class="rp-row"><dt>10Y yield</dt><dd id="rp-yield">—</dd></div>
+                    <div class="rp-row"><dt>VIX</dt><dd id="rp-vix">—</dd></div>
+                    <div class="rp-row"><dt>Gold</dt><dd id="rp-gold">—</dd></div>
+                  </dl>
+                  <div class="rp-title" style="margin-top:var(--sp-3);font-size:var(--fs-12);font-weight:600;padding-bottom:var(--sp-1);border-bottom:1px solid var(--border);">Top signals</div>
+                  <div id="rp-signals" class="rp-list" aria-live="polite"><p class="rp-empty">Loading signals…</p></div>
+                </div>
+              </div>
+
+            </div><!-- ctx-pane-scroll -->
+          </div><!-- ctx-pane -->
+
+        </div><!-- research-split -->
+      </div><!-- page-research -->
 
       <!-- PAGE: PORTFOLIO RISK -->
       <div id="page-portfolio" class="page">
@@ -932,47 +999,13 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
         </section>
       </div>
 
-      <!-- PAGE: EXPLAINABILITY (SHAP) -->
-      <div id="page-shap" class="page">
-        <header class="page-header">
-          <div class="page-title"><h1 class="page-h1">Explainability</h1><p>SHAP feature attribution for the selected ticker's model signal</p></div>
-          <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="exportShapReport()">Export JSON</button></div>
-        </header>
-        <div class="tabs" role="tablist" aria-label="Explainability views"><button type="button" class="tab active" role="tab" aria-selected="true">Forecast</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Portfolio Drivers</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Model Comparison</button></div>
-      </div>
-
-      <!-- PAGE: MARKET SIGNALS -->
-      <div id="page-signals" class="page">
-        <header class="page-header">
-          <div class="page-title"><h1 class="page-h1">Market signals</h1><p aria-live="polite">Loading signals…</p><div class="research-note">Model signals are research context, not investment advice.</div></div>
-          <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="cycleSignalFilter()">Next asset class</button><button type="button" class="btn-primary btn-sm" onclick="createSignalFromCurrentTicker()">Signal for current ticker</button></div>
-        </header>
-        <div class="tabs" role="tablist" aria-label="Asset class"><button type="button" class="tab active" role="tab" aria-selected="true">All</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Equities</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Macro</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Crypto</button><button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1">Fixed Income</button></div>
-      </div>
-
-      <!-- PAGE: NEWS & SENTIMENT -->
-      <div id="page-news" class="page">
-        <header class="page-header">
-          <div class="page-title"><h1 class="page-h1">News and sentiment</h1><p>Headlines from the market data provider, with sentiment labels</p></div>
-          <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="filterNewsSources()">Filter by sentiment</button></div>
-        </header>
-        <section class="card section-gap" id="newsSentimentBlock" style="display:none;" aria-labelledby="newsSentH">
-          <div class="card-header"><h2 class="card-title" id="newsSentH">Market sentiment</h2></div>
-          <div style="display:flex;align-items:baseline;gap:12px;">
-            <span id="newsSentimentValue" class="sentiment-figure">—</span>
-            <span class="small" id="newsSentimentLabel" style="color:var(--text-3);"></span>
-          </div>
-        </section>
-        <div class="news-feed" id="newsFeed" aria-live="polite"><div class="state-loading">Loading news…</div></div>
-      </div>
-
       <!-- PAGE: DECISION MEMO -->
       <div id="page-memo" class="page">
         <header class="page-header">
           <div class="page-title"><h1 class="page-h1">Decision memo</h1><p>Generated on request from live data for the selected ticker</p></div>
           <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="downloadMemo()">Download</button><button type="button" class="btn-ghost btn-sm" onclick="shareMemo()">Copy text</button></div>
         </header>
-        <div class="memo-content" aria-live="polite"><div class="empty-state"><strong>No memo yet.</strong>Open a ticker in Stock Analysis and choose Generate memo.</div></div>
+        <div class="memo-content" aria-live="polite"><div class="empty-state"><strong>No memo yet.</strong> Open a ticker and choose Memo in the context panel.</div></div>
       </div>
 
       <!-- PAGE: ALERTS -->
@@ -987,40 +1020,7 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
         </div>
       </div>
 
-      <!-- PAGE: MODEL MONITORING -->
-      <div id="page-models" class="page">
-        <header class="page-header">
-          <div class="page-title"><h1 class="page-h1">Model monitoring</h1><p>Accuracy from the local training cache</p></div>
-          <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="retrainAllModels()">Retrain GNN</button><button type="button" class="btn-primary btn-sm" onclick="runModelBacktest()">Accuracy snapshot</button></div>
-        </header>
-        <div class="metric-grid cols-3">
-          <div class="metric-card"><div class="metric-label">XGBoost accuracy</div><div class="metric-value">—</div></div>
-          <div class="metric-card"><div class="metric-label">LSTM accuracy</div><div class="metric-value">—</div></div>
-          <div class="metric-card"><div class="metric-label">Ensemble accuracy</div><div class="metric-value">—</div></div>
-        </div>
-        <section class="card" aria-labelledby="mdlH">
-          <div class="card-header"><h2 class="card-title" id="mdlH">Trained models</h2></div>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="Trained models table">
-          <table class="data-table">
-            <thead><tr><th scope="col">Ticker</th><th scope="col">XGBoost</th><th scope="col">LSTM</th><th scope="col">Ensemble</th><th scope="col">Train samples</th><th scope="col">Trained at</th></tr></thead>
-            <tbody>
-              <tr><td colspan="6" class="td-empty">Loading models…</td></tr>
-            </tbody>
-          </table>
-          </div>
-        </section>
-      </div>
-
-      <!-- PAGE: RESEARCH WORKSPACE -->
-      <div id="page-research" class="page">
-        <header class="page-header">
-          <div class="page-title"><h1 class="page-h1">Research workspace</h1><p>Draft notes in this browser session</p></div>
-          <div class="page-actions"><button type="button" class="btn-ghost btn-sm" onclick="showResearchTemplates()">Templates</button><button type="button" class="btn-primary btn-sm" onclick="newResearchNote()">New note</button></div>
-        </header>
-        <div class="sec-stats research-stats" aria-live="polite"></div>
-        <div class="empty-state" id="researchEmptyState"><strong>No saved notes.</strong>Notes are not persisted yet; a new note lasts until you leave the page.</div>
-      </div>
-
+      <!-- PAGE: SETTINGS & API -->
       <!-- PAGE: SETTINGS -->
       <div id="page-settings" class="page">
         <header class="page-header">
@@ -1112,36 +1112,6 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 
     </main>
 
-    <aside class="right-panel" id="rightPanel" aria-label="Market context">
-      <section class="rp-section" aria-labelledby="rpMarketH">
-        <h2 class="rp-title" id="rpMarketH">Markets</h2>
-        <dl class="rp-list">
-          <div class="rp-row"><dt>S&amp;P 500</dt><dd id="rp-sp500">—</dd></div>
-          <div class="rp-row"><dt>Nasdaq</dt><dd id="rp-nasdaq">—</dd></div>
-          <div class="rp-row"><dt>10Y yield</dt><dd id="rp-yield">—</dd></div>
-          <div class="rp-row"><dt>VIX</dt><dd id="rp-vix">—</dd></div>
-          <div class="rp-row"><dt>Gold</dt><dd id="rp-gold">—</dd></div>
-        </dl>
-      </section>
-
-      <section class="rp-section" aria-labelledby="rpWatchH">
-        <h2 class="rp-title" id="rpWatchH">Watchlist</h2>
-        <div id="rpWatchlist" class="rp-list" aria-live="polite"><p class="rp-empty">Loading watchlist…</p></div>
-        <form class="watch-add" onsubmit="return addWatchlistTicker(this)" novalidate>
-          <label class="sr-only" for="watchlistAddInput">Ticker to add to watchlist</label>
-          <input class="form-input form-input-sm" id="watchlistAddInput" name="ticker" placeholder="Add ticker" autocomplete="off" spellcheck="false" maxlength="8" aria-describedby="watchlistMsg">
-          <button type="submit" class="btn-ghost btn-sm">Add</button>
-        </form>
-        <p id="watchlistMsg" class="field-msg" role="status"></p>
-      </section>
-
-      <section class="rp-section" aria-labelledby="rpSigH">
-        <h2 class="rp-title" id="rpSigH">Top signals</h2>
-        <div id="rp-signals" class="rp-list" aria-live="polite">
-          <p class="rp-empty">Loading signals…</p>
-        </div>
-      </section>
-    </aside>
   </div>
 
   <footer class="statusbar">
@@ -1369,9 +1339,9 @@ function startRearmLoop() {
 // ── PROMISE.ALL parallel live refresh (all dashboard fetches at once) ──
 async function liveRefresh() {
   if (isRefreshing) return;
-  const currentPage = document.querySelector('.page.active')?.id?.replace('page-', '') || 'dashboard';
+  const currentPage = document.querySelector('.page.active')?.id?.replace('page-', '') || 'research';
   try {
-    if (currentPage === 'dashboard') {
+    if (currentPage === 'research') {
       const sig = getPageSignal();
       await Promise.all([
         loadDashboardMarket(sig),
@@ -1431,7 +1401,7 @@ let _sessionExpiredHandled = false;
 function handleExpiredSession() {
   if (_sessionExpiredHandled) return;
   _sessionExpiredHandled = true;
-  localStorage.removeItem('raphi_session_token');
+  localStorage.removeItem('raphi_session_token');   // legacy token from before cookie sessions
   sessionStorage.setItem('raphi_session_expired', '1');
   stopLiveInterval();
   location.reload();
@@ -1448,14 +1418,19 @@ function showExpiredSessionNotice() {
   }
 }
 
-function getSessionToken() {
-  return localStorage.getItem('raphi_session_token') || '';
+// The session lives in an HttpOnly cookie set by /api/auth/login: page scripts
+// never see it, and same-origin fetches send it automatically.
+async function hasSession() {
+  try {
+    const r = await fetch(`${API_BASE}/api/auth/me`, { credentials: 'same-origin' });
+    return r.ok;
+  } catch (_) {
+    return false;
+  }
 }
 
 function authHeaders(extra = {}) {
-  const token = getSessionToken();
   return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...identityHeaders(),
     ...extra,
   };
@@ -1507,20 +1482,25 @@ async function doLogin() {
 
   try {
     const tenant = (localStorage.getItem('raphi_tenant') || 'local').trim().toLowerCase() || 'local';
+    const accessCode = document.getElementById('loginAccessCode')?.value || '';
     const loginRes = await fetch(`${API_BASE}/api/auth/login`, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, tenant }),
+      body: JSON.stringify({ email, tenant, access_code: accessCode }),
     });
+    const codeInput = document.getElementById('loginAccessCode');
+    if (codeInput) codeInput.value = '';
+    if (loginRes.status === 401) {
+      showLoginError('Email or access code is not right.');
+      btn.disabled = false;
+      btn.textContent = 'Continue';
+      return;
+    }
     if (!loginRes.ok) {
       throw new Error(`HTTP ${loginRes.status}`);
     }
-    const loginPayload = await loginRes.json();
-    if (!loginPayload?.token) {
-      throw new Error('Missing session token');
-    }
-
-    localStorage.setItem('raphi_session_token', loginPayload.token);
+    localStorage.removeItem('raphi_session_token');   // legacy: sessions are cookie-only now
     localStorage.setItem('raphi_user', email);
     const parts = email.split('@')[0].split(/[._-]/);
     const initials = (parts[0][0] + (parts[1]?.[0] || parts[0][1] || '')).toUpperCase();
@@ -1599,7 +1579,8 @@ function completeOnboarding() {
   launchApp();
 }
 
-function logout() {
+async function logout() {
+  try { await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
   localStorage.removeItem('raphi_session_token');
   localStorage.removeItem('raphi_api_key');
   localStorage.removeItem('raphi_user');
@@ -1626,11 +1607,11 @@ function launchApp() {
   if (av) av.textContent = initials;
   const su = document.getElementById('sidebarUser');
   if (su) su.textContent = localStorage.getItem('raphi_user') || '';
-  const lp = document.querySelector('#page-dashboard.active, .page.active');
-  if (lp) lp.closest('main')?.scrollTo?.(0, 0);
-  // Load dashboard
+  document.getElementById('mainContent')?.scrollTo?.(0, 0);
+  _activatePage('research');
+  // Load initial data
   const sig = getPageSignal();
-  Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadDashboardAlerts(sig), loadWatchlistPrices(sig), loadPortfolioPage(sig), loadDashboardModelAccuracy(sig), loadDashboardSecStats(sig), loadDashboardRecentViews(sig)]);
+  Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadWatchlistPrices(sig), loadResearchPage(sig)]);
   // Start NYSE-aware interval
   if (isNYSEOpen()) startLiveInterval();
   else startRearmLoop();
@@ -1638,7 +1619,38 @@ function launchApp() {
   updateClock();
 }
 
+// Redirect legacy/ctx-panel pages to research + activate the right tab
+const _CTX_TAB_MAP = { stock: 'overview', news: 'news', signals: 'signals', shap: 'shap' };
+// Pages that have been merged into research as context tabs
+const _MERGED_TO_RESEARCH = new Set(['dashboard', 'ask', 'stock', 'news', 'signals', 'shap']);
+
+function _activatePage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const page = document.getElementById('page-' + id);
+  if (page) { page.classList.add('active'); staggerCards(page); }
+}
+
 function switchPage(id) {
+  // If the target is a ctx-panel, stay on research and open the right tab
+  if (_CTX_TAB_MAP[id]) {
+    activateContextTab(_CTX_TAB_MAP[id]);
+    if (!document.getElementById('page-research')?.classList.contains('active')) {
+      _activatePage('research');
+    }
+    // Update nav to show Research as active
+    document.querySelectorAll('.nav-item').forEach(n => { n.classList.remove('active'); n.removeAttribute('aria-current'); });
+    document.querySelectorAll('.nav-item').forEach(n => {
+      if (n.getAttribute('onclick')?.includes("'research'")) { n.classList.add('active'); n.setAttribute('aria-current', 'page'); }
+    });
+    toggleNav(false);
+    // Load data for the tab
+    const sig = _pageController.signal;
+    const tabLoaders = { stock: () => loadStockPage(sig), news: () => loadNewsPage(sig), signals: () => loadSignalsPage(sig), shap: () => loadShapPage(sig) };
+    tabLoaders[id]?.();
+    return;
+  }
+  // Legacy redirects (ask → research, dashboard → research)
+  if (id === 'ask' || id === 'dashboard') { switchPage('research'); return; }
   // Cancel in-flight requests for previous page
   getPageSignal();
   // Update nav
@@ -1649,30 +1661,45 @@ function switchPage(id) {
   toggleNav(false);
   document.getElementById('mainContent')?.scrollTo?.(0, 0);
   // Switch pages
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  const page = document.getElementById('page-' + id);
-  if (page) {
-    page.classList.add('active');
-    staggerCards(page);
-  }
+  _activatePage(id);
   // Load page data
   const sig = _pageController.signal;
   const loaders = {
-    dashboard: () => Promise.all([loadDashboardMarket(sig), loadDashboardSignals(sig), loadDashboardAlerts(sig), loadDashboardSecStats(sig), loadDashboardRecentViews(sig)]),
-    stock:    () => loadStockPage(sig),
-    signals:  () => loadSignalsPage(sig),
-    news:     () => loadNewsPage(sig),
-    portfolio:() => loadPortfolioPage(sig),
-    shap:     () => loadShapPage(sig),
+    research:    () => loadResearchPage(sig),
+    portfolio:   () => loadPortfolioPage(sig),
     memo:        () => {}, // user-triggered
     convictions: () => Promise.all([loadConvictionStats(null), loadConvictionLedger(null)]),
-    research:    () => loadResearchPage(sig),
-    alerts:   () => loadAlertsPage(sig),
-    models:   () => loadModelsPage(sig),
-    ask:      () => {}, // user-triggered
-    settings: () => loadSettingsPage(sig),
+    alerts:      () => loadAlertsPage(sig),
+    models:      () => loadModelsPage(sig),
+    settings:    () => loadSettingsPage(sig),
   };
   loaders[id]?.();
+}
+
+// ============================================================
+// CONTEXT PANE TAB MANAGEMENT
+// ============================================================
+let _contextActiveTab = 'overview';
+function activateContextTab(tab) {
+  _contextActiveTab = tab;
+  // Update tab buttons
+  document.querySelectorAll('#contextTabs .tab').forEach(t => {
+    const isActive = t.dataset.tab === tab;
+    t.classList.toggle('active', isActive);
+    t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    t.tabIndex = isActive ? 0 : -1;
+  });
+  // Show/hide ctx-panels
+  const tabPanelMap = { overview: 'page-stock', news: 'page-news', signals: 'page-signals', shap: 'page-shap' };
+  Object.entries(tabPanelMap).forEach(([t, panelId]) => {
+    const el = document.getElementById(panelId);
+    if (!el) return;
+    if (t === tab) el.classList.add('ctx-visible');
+    else el.classList.remove('ctx-visible');
+  });
+  // Watchlist always visible on overview, hidden otherwise (optional UX choice: keep visible always)
+  // const wl = document.getElementById('ctxWatchlist');
+  // if (wl) wl.style.display = tab === 'overview' ? '' : 'none';
 }
 
 // ============================================================
@@ -1690,7 +1717,7 @@ function staggerCards(pageEl) {
 }
 
 // Card hover glow
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   // Onboarding card selection
   document.querySelectorAll('.ob-card').forEach(card => {
     card.addEventListener('click', function() {
@@ -1717,8 +1744,8 @@ document.addEventListener('DOMContentLoaded', () => {
   syncThemeControls(getThemePref());
 
   // Init auth state
-  const session = getSessionToken();
-  if (session) {
+  localStorage.removeItem('raphi_session_token');   // legacy token from before cookie sessions
+  if (await hasSession()) {
     // Already logged in
     launchApp();
   } else {
@@ -1897,8 +1924,9 @@ function pickStockTicker(form) {
   }
   if (input) input.value = '';
   setCurrentStockTicker(t);
-  if (document.getElementById('page-stock')?.classList.contains('active')) loadStockPage(getPageSignal());
-  else switchPage('stock');
+  activateContextTab('overview');
+  if (!document.getElementById('page-research')?.classList.contains('active')) switchPage('research');
+  loadStockPage(getPageSignal());
   return false;
 }
 
@@ -1945,7 +1973,9 @@ function updateMarketMetrics(d) {
   // ── Right panel: Quick Watchlist ────────────────────────────────────
   const stocks = d.stocks || d.watchlist || [];
   stocks.forEach(s => {
-    const row = document.querySelector(`.watchlist-item[data-ticker="${s.ticker}"]`);
+    const ticker = String(s.ticker || '');
+    const row = [...document.querySelectorAll('.watchlist-item')]
+      .find(item => item.dataset.ticker === ticker);
     if (!row) return;
     const priceEl = row.querySelector('.watchlist-price');
     const chgEl   = row.querySelector('.watchlist-chg');
@@ -2195,7 +2225,7 @@ async function loadConvictionLedger(signal, page = 1) {
     const chip = (w) => {
       if (!w) return '<span class="ledger-chip">—</span>';
       if (w.status === 'PENDING') {
-        return `<span class="ledger-chip is-pending">due ${w.due_date || ''}</span>`;
+        return `<span class="ledger-chip is-pending">due ${escapeHtml(w.due_date || '')}</span>`;
       }
       if (w.status === 'CONFIRMED') {
         const pct = w.vs_entry_pct != null ? (w.vs_entry_pct > 0 ? '+' : '') + w.vs_entry_pct.toFixed(1) + '%' : '';
@@ -2207,7 +2237,7 @@ async function loadConvictionLedger(signal, page = 1) {
       }
       if (w.status === 'INCONCLUSIVE') return `<span class="ledger-chip">~ flat</span>`;
       if (w.status === 'N/A') return '<span class="ledger-chip">N/A</span>';
-      return `<span class="ledger-chip">${w.status}</span>`;
+      return `<span class="ledger-chip">${escapeHtml(w.status || '')}</span>`;
     };
 
     const dirColor = dir => dir === 'LONG' ? 'var(--accent-teal)' : dir === 'SHORT' ? 'var(--accent-red)' : 'var(--text-secondary)';
@@ -2215,18 +2245,18 @@ async function loadConvictionLedger(signal, page = 1) {
     tbody.innerHTML = d.rows.map(row => {
       const hasContradicted = Object.values(row.windows).some(w => w && w.status === 'CONTRADICTED');
       return `<tr class="${hasContradicted ? 'is-contradicted' : ''}">
-        <td class="mono" style="color:var(--text-secondary);">${row.date}</td>
-        <td class="mono">${row.ticker}</td>
+        <td class="mono" style="color:var(--text-secondary);">${escapeHtml(row.date || '')}</td>
+        <td class="mono">${escapeHtml(row.ticker || '')}</td>
         <td style="color:${dirColor(row.ml_direction)};">
-          ${row.ml_direction} <span class="mono" style="color:var(--text-muted);">(${((row.ml_prob||0)*100).toFixed(0)}%)</span>
+          ${escapeHtml(row.ml_direction || '')} <span class="mono" style="color:var(--text-muted);">(${((row.ml_prob||0)*100).toFixed(0)}%)</span>
         </td>
-        <td style="color:var(--text-secondary);">${row.sec_trend || '—'}</td>
-        <td>${row.signal_view || '—'}</td>
+        <td style="color:var(--text-secondary);">${escapeHtml(row.sec_trend || '—')}</td>
+        <td>${escapeHtml(row.signal_view || '—')}</td>
         <td>${chip(row.windows['30d'])}</td>
         <td>${chip(row.windows['60d'])}</td>
         <td>${chip(row.windows['90d'])}</td>
         <td>${chip(row.windows['sec'])}</td>
-        <td class="small" style="color:var(--text-muted);">${row.source}</td>
+        <td class="small" style="color:var(--text-muted);">${escapeHtml(row.source || '')}</td>
       </tr>`;
     }).join('');
 
@@ -2262,7 +2292,7 @@ async function loadTickerConvictionBadge(ticker, containerEl) {
       const sc  = d.sec_accuracy    !== null ? d.sec_accuracy.toFixed(1)    + '%' : '—';
       const n   = d.total_resolved;
       strip.innerHTML = `
-        <span>RAPHI track record on <strong>${ticker.toUpperCase()}</strong>:</span>
+        <span>RAPHI track record on <strong>${escapeHtml(ticker.toUpperCase())}</strong>:</span>
         <span class="mono">${ml} ML</span>
         <span>·</span>
         <span class="mono">${sc} SEC</span>
@@ -2271,7 +2301,7 @@ async function loadTickerConvictionBadge(ticker, containerEl) {
     } else {
       strip.innerHTML = `
         <span>Conviction recorded.</span>
-        <span style="color:var(--text-muted);">First RAPHI call on <strong style="color:var(--text-primary);">${ticker.toUpperCase()}</strong>
+        <span style="color:var(--text-muted);">First RAPHI call on <strong style="color:var(--text-primary);">${escapeHtml(ticker.toUpperCase())}</strong>
           · resolution due in 30 / 60 / 90 days</span>
         <a href="#" onclick="switchPage('convictions');return false;">View ledger →</a>`;
     }
@@ -2327,7 +2357,9 @@ function updateDashboardSignals(d) {
 
   // Also update watchlist prices from signal data
   signals.forEach(s => {
-    const row = document.querySelector(`.watchlist-item[data-ticker="${s.ticker}"]`);
+    const ticker = String(s.ticker || '');
+    const row = [...document.querySelectorAll('.watchlist-item')]
+      .find(item => item.dataset.ticker === ticker);
     if (!row || !s.current_price) return;
     const priceEl = row.querySelector('.watchlist-price');
     if (priceEl && priceEl.textContent === '—') priceEl.textContent = fmt$(s.current_price, 2);
@@ -2508,12 +2540,14 @@ async function renderStockTab(tab, detail, mlSignal, signal) {
   if (tab === 'Technicals') {
     const r = await apiFetch(`/api/stock/${ticker}/technicals`, { signal });
     const d = await r.json();
+    const trend = ['bullish', 'bearish'].includes(d.summary?.trend) ? d.summary.trend : 'neutral';
+    const trendBadge = trend === 'bullish' ? 'badge-teal' : trend === 'bearish' ? 'badge-red' : 'badge-warn';
     container.innerHTML = `<div class="card glow">
-      <div class="card-header"><h2 class="card-title">${ticker} Technical Indicators</h2><span class="badge ${d.summary.trend === 'bullish' ? 'badge-teal' : d.summary.trend === 'bearish' ? 'badge-red' : 'badge-warn'}">${d.summary.trend}</span></div>
+      <div class="card-header"><h2 class="card-title">${escapeHtml(ticker)} Technical Indicators</h2><span class="badge ${trendBadge}">${escapeHtml(trend)}</span></div>
       <div class="info-grid">
-        ${d.indicators.map(i => `<div class="info-tile"><div class="info-label">${i.name}</div><div class="info-value">${i.value ?? '—'}</div><div class="small" style="color:var(--text-muted);margin-top:4px;">${i.signal}</div></div>`).join('')}
+        ${(Array.isArray(d.indicators) ? d.indicators : []).map(i => `<div class="info-tile"><div class="info-label">${escapeHtml(i.name || '')}</div><div class="info-value">${escapeHtml(i.value ?? '—')}</div><div class="small" style="color:var(--text-muted);margin-top:4px;">${escapeHtml(i.signal || '')}</div></div>`).join('')}
       </div>
-      <div class="small" style="color:var(--text-muted);margin-top:14px;">20-day realized volatility: ${d.summary.realized_vol_20d}%</div>
+      <div class="small" style="color:var(--text-muted);margin-top:14px;">20-day realized volatility: ${escapeHtml(d.summary?.realized_vol_20d ?? '—')}%</div>
     </div>`;
     return;
   }
@@ -2533,7 +2567,7 @@ async function renderStockTab(tab, detail, mlSignal, signal) {
         </div>
       </div>
       <div class="card"><div class="card-header"><h2 class="card-title">SEC-Derived Financials</h2><span class="badge badge-blue">EDGAR</span></div>
-        <div class="small" style="color:var(--text-secondary);line-height:1.7;">${financials.summary || detail.short_summary || 'No SEC financial summary available for this ticker.'}</div>
+        <div class="small" style="color:var(--text-secondary);line-height:1.7;">${escapeHtml(financials.summary || detail.short_summary || 'No SEC financial summary available for this ticker.')}</div>
       </div>
     </div>`;
     return;
@@ -2542,13 +2576,13 @@ async function renderStockTab(tab, detail, mlSignal, signal) {
   if (tab === 'Options Flow') {
     const d = await apiFetch(`/api/stock/${ticker}/options`, { signal }).then(r => r.json());
     if (!d.available) {
-      container.innerHTML = `<div class="empty-state"><strong>No listed options returned for ${ticker}.</strong><div class="small" style="margin-top:6px;color:var(--text-muted);">${d.reason || 'The provider did not return an options chain.'}</div></div>`;
+      container.innerHTML = `<div class="empty-state"><strong>No listed options returned for ${escapeHtml(ticker)}.</strong><div class="small" style="margin-top:6px;color:var(--text-muted);">${escapeHtml(d.reason || 'The provider did not return an options chain.')}</div></div>`;
       return;
     }
-    const optionRows = rows => rows.slice(0, 6).map(o => `<tr><td>${o.contractSymbol || '—'}</td><td>${o.strike ?? '—'}</td><td>${o.lastPrice ?? '—'}</td><td>${o.volume ?? 0}</td><td>${o.openInterest ?? 0}</td><td>${o.impliedVolatility != null ? (o.impliedVolatility * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('');
+    const optionRows = rows => (Array.isArray(rows) ? rows : []).slice(0, 6).map(o => `<tr><td>${escapeHtml(o.contractSymbol || '—')}</td><td>${escapeHtml(o.strike ?? '—')}</td><td>${escapeHtml(o.lastPrice ?? '—')}</td><td>${escapeHtml(o.volume ?? 0)}</td><td>${escapeHtml(o.openInterest ?? 0)}</td><td>${o.impliedVolatility != null ? (Number(o.impliedVolatility) * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('');
     container.innerHTML = `<div class="grid-2">
-      <div class="card glow"><div class="card-header"><h2 class="card-title">Call Flow · ${d.expiration}</h2><span class="badge badge-teal">Vol ${d.call_volume}</span></div>${table(optionRows(d.calls), ['Contract','Strike','Last','Vol','OI','IV'])}</div>
-      <div class="card glow"><div class="card-header"><h2 class="card-title">Put Flow · ${d.expiration}</h2><span class="badge badge-red">P/C ${d.put_call_volume_ratio ?? '—'}</span></div>${table(optionRows(d.puts), ['Contract','Strike','Last','Vol','OI','IV'])}</div>
+      <div class="card glow"><div class="card-header"><h2 class="card-title">Call Flow · ${escapeHtml(d.expiration || '')}</h2><span class="badge badge-teal">Vol ${escapeHtml(d.call_volume ?? '—')}</span></div>${table(optionRows(d.calls), ['Contract','Strike','Last','Vol','OI','IV'])}</div>
+      <div class="card glow"><div class="card-header"><h2 class="card-title">Put Flow · ${escapeHtml(d.expiration || '')}</h2><span class="badge badge-red">P/C ${escapeHtml(d.put_call_volume_ratio ?? '—')}</span></div>${table(optionRows(d.puts), ['Contract','Strike','Last','Vol','OI','IV'])}</div>
     </div>`;
     return;
   }
@@ -2556,9 +2590,9 @@ async function renderStockTab(tab, detail, mlSignal, signal) {
   if (tab === 'SEC Filings') {
     const d = await apiFetch(`/api/stock/${ticker}/filings`, { signal }).then(r => r.json());
     const filings = d.filings || [];
-    const rows = filings.slice(0, 10).map(f => `<tr><td>${f.form || f.type || '—'}</td><td>${f.filing_date || f.date || '—'}</td><td>${f.period || f.period_end || '—'}</td><td>${f.accession || f.accession_number || '—'}</td></tr>`).join('');
+    const rows = filings.slice(0, 10).map(f => `<tr><td>${escapeHtml(f.form || f.type || '—')}</td><td>${escapeHtml(f.filing_date || f.date || '—')}</td><td>${escapeHtml(f.period || f.period_end || '—')}</td><td>${escapeHtml(f.accession || f.accession_number || '—')}</td></tr>`).join('');
     container.innerHTML = `<div class="card glow">
-      <div class="card-header"><h2 class="card-title">${ticker} SEC Filings</h2><span class="badge badge-blue">CIK ${d.cik || '—'}</span></div>
+      <div class="card-header"><h2 class="card-title">${escapeHtml(ticker)} SEC Filings</h2><span class="badge badge-blue">CIK ${escapeHtml(d.cik || '—')}</span></div>
       ${filings.length ? table(rows, ['Form','Filed','Period','Accession']) : '<div class="empty-state">No SEC filing rows found for this ticker in the local dataset.</div>'}
     </div>`;
     return;
@@ -2676,9 +2710,9 @@ function renderSignalCard(sig) {
   const conf = sig.confidence != null ? Number(sig.confidence) : 50;
   const price = sig.current_price ?? sig.price;
   return `<div class="signal-card ${isBear ? 'bearish' : isBull ? 'bullish' : ''}">
-    <div class="signal-header"><span class="signal-ticker">${sig.ticker || '—'}</span><span><span class="badge ${badge}">${dir}</span></span></div>
+    <div class="signal-header"><span class="signal-ticker">${escapeHtml(sig.ticker || '—')}</span><span><span class="badge ${badge}">${dir}</span></span></div>
     <div class="signal-price">${price != null ? fmt$(price, price < 100 ? 2 : 1) : '—'}</div>
-    <div class="signal-thesis">${sig.thesis || sig.name || sig.reason || 'Model signal generated from live data'}</div>
+    <div class="signal-thesis">${escapeHtml(sig.thesis || sig.name || sig.reason || 'Model signal generated from live data')}</div>
     <div class="signal-meta" title="Model confidence"><div class="confidence-bar"><div class="confidence-fill ${isBear ? 'is-short' : isBull ? 'is-long' : ''}" style="width:${Math.max(5, Math.min(100, conf))}%"></div></div><span class="signal-conf">${conf.toFixed(0)}%</span></div>
   </div>`;
 }
@@ -2781,8 +2815,8 @@ async function loadPortfolioPage(signal) {
     if (tbody && positions.length) {
       tbody.innerHTML = positions.map(p => `
         <tr>
-          <td class="mono">${p.ticker}</td>
-          <td class="mono">${p.shares || '—'}</td>
+          <td class="mono">${escapeHtml(p.ticker || '')}</td>
+          <td class="mono">${escapeHtml(p.shares || '—')}</td>
           <td class="mono">${fmt$(p.entry_price)}</td>
           <td class="mono">${fmt$(p.current_price)}</td>
           <td class="mono" style="color:${colorDir(p.pnl_pct)}">${fmtPct(p.pnl_pct)}</td>
@@ -2804,8 +2838,11 @@ async function loadPortfolioPage(signal) {
             <td class="mono">${p.entry_price != null ? fmt$(p.entry_price, 2) : '—'}</td>
             <td class="mono">${p.current_price != null ? fmt$(p.current_price, 2) : '—'}</td>
             <td class="mono" style="color:${colorDir(p.pnl_pct)}">${p.pnl_pct != null ? fmtPct(p.pnl_pct) : '—'}</td>
-            <td style="text-align:right;"><button type="button" class="btn-ghost btn-sm" onclick="analyzeTicker('${escapeHtml(p.ticker)}')" aria-label="Analyze ${escapeHtml(p.ticker)}">Analyze</button></td>
+            <td style="text-align:right;"><button type="button" class="btn-ghost btn-sm" data-analyze-ticker="${escapeHtml(p.ticker)}" aria-label="Analyze ${escapeHtml(p.ticker)}">Analyze</button></td>
           </tr>`).join('');
+        dashBody.querySelectorAll('button[data-analyze-ticker]').forEach(button => {
+          button.addEventListener('click', () => analyzeTicker(button.dataset.analyzeTicker));
+        });
       } else {
         dashBody.innerHTML = '<tr><td colspan="6" class="td-empty">No positions yet. Open a ticker in Stock Analysis and choose Add to portfolio.</td></tr>';
       }
@@ -3015,7 +3052,7 @@ async function fetchSSEMemo(ticker, outputEl, btn) {
     }
     setTimeout(() => unlockMemo(btn), 30000);
   } catch(e) {
-    outputEl.innerHTML = `<div style="color:var(--accent-red);">Error: ${e.message}</div>`;
+    outputEl.innerHTML = `<div style="color:var(--accent-red);">Error: ${escapeHtml(e.message)}</div>`;
     unlockMemo(btn);
   }
 }
@@ -3025,16 +3062,78 @@ async function loadResearchPage(signal) {
   try {
     const statsRes = await apiFetch('/api/sec/stats', { signal });
     const stats = await statsRes.json();
-    const statsEl = document.querySelector('#page-research .sec-stats, #page-research .db-stats');
+    const statsEl = document.getElementById('researchSecStats');
     if (statsEl) {
       statsEl.innerHTML = `
         <div class="small" style="color:var(--text-secondary);">
-          ${stats.total_companies?.toLocaleString() || '—'} companies ·
-          ${stats.total_filings?.toLocaleString() || '—'} filings ·
-          ${stats.total_quarters ?? '—'} quarters
+          ${escapeHtml(stats.total_companies?.toLocaleString() || '—')} companies ·
+          ${escapeHtml(stats.total_filings?.toLocaleString() || '—')} filings ·
+          ${escapeHtml(stats.total_quarters ?? '—')} quarters
         </div>`;
     }
   } catch(e) { if (e.name !== 'AbortError') console.warn('SEC stats:', e.message); }
+}
+
+function renderSecSearchResults(companies) {
+  return (Array.isArray(companies) ? companies : []).map(c => {
+    const company = c && typeof c === 'object' ? c : {};
+    const ticker = String(company.ticker || company.cik || '');
+    return `
+      <button type="button" class="card" data-sec-ticker="${escapeHtml(ticker)}"
+              style="padding:12px 16px;margin-bottom:8px;cursor:pointer;background:var(--bg-card);border-radius:var(--r-md);border:1px solid var(--border);text-align:left;width:100%;font:inherit;color:inherit;">
+        <span style="display:flex;gap:8px;align-items:center;">
+          <span style="font-weight:600;color:var(--accent-blue);width:60px;">${escapeHtml(company.ticker || '')}</span>
+          <span style="font-size:14px;">${escapeHtml(company.name || '')}</span>
+          <span style="flex:1"></span>
+          <span class="small" style="color:var(--text-muted);">${escapeHtml(company.sic_description || '')}</span>
+        </span>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderSecFilingData(d) {
+  const filings = Array.isArray(d?.filings) ? d.filings : [];
+  const financials = d?.financials && typeof d.financials === 'object' ? d.financials : {};
+  const revenues = Array.isArray(financials.revenues) ? financials.revenues : [];
+  const maxRevenue = revenues.reduce((max, q) => {
+    const value = Number(q?.value);
+    return Number.isFinite(value) ? Math.max(max, value) : max;
+  }, 0);
+  const filingRows = filings.slice(0, 8).map(f => `
+    <div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
+      <span style="color:var(--accent-blue);font-weight:600;width:50px;">${escapeHtml(f?.form_type || f?.type || '')}</span>
+      <span style="color:var(--text-muted);width:100px;">${escapeHtml(f?.filed_at || f?.date || '')}</span>
+      <span style="color:var(--text-secondary);">${escapeHtml(f?.description || f?.title || '')}</span>
+    </div>
+  `).join('');
+  const revenueRows = revenues.slice(-6).map(q => {
+    const value = Number(q?.value);
+    const validValue = Number.isFinite(value);
+    const width = validValue && maxRevenue > 0 ? Math.max(0, Math.min(value / maxRevenue * 100, 100)) : 0;
+    return `
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px;font-size:13px;">
+        <span style="width:80px;color:var(--text-muted);">${escapeHtml(q?.period || '')}</span>
+        <div style="flex:1;background:var(--bg-secondary);border-radius:3px;height:16px;position:relative;overflow:hidden;">
+          <div style="width:${width}%;height:100%;background:var(--accent-blue);border-radius:3px;"></div>
+        </div>
+        <span style="width:80px;text-align:right;">${validValue && value ? `${fmt$(value / 1e9, 1)}B` : '—'}</span>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div style="margin-bottom:16px;">
+      <div class="label" style="margin-bottom:8px;">Recent Filings</div>
+      ${filingRows || '<div class="small">No recent filings available.</div>'}
+    </div>
+    ${revenues.length ? `
+    <div>
+      <div class="label" style="margin-bottom:8px;">Revenue Trend</div>
+      ${revenueRows}
+    </div>
+    ` : ''}
+  `;
 }
 
 async function searchSEC(query) {
@@ -3048,58 +3147,24 @@ async function searchSEC(query) {
     const companies = d.companies || d.results || [];
     if (container) {
       if (!companies.length) { container.innerHTML = '<div class="small" style="color:var(--text-muted);">No results</div>'; return; }
-      container.innerHTML = companies.map(c => `
-        <div class="card" style="padding:12px 16px;margin-bottom:8px;cursor:pointer;background:var(--bg-card);border-radius:var(--r-md);border:1px solid var(--border);"
-             onclick="loadSecFiling('${c.ticker || c.cik}')">
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span style="font-weight:600;color:var(--accent-blue);width:60px;">${c.ticker || ''}</span>
-            <span style="font-size:14px;">${c.name || ''}</span>
-            <span style="flex:1"></span>
-            <span class="small" style="color:var(--text-muted);">${c.sic_description || ''}</span>
-          </div>
-        </div>
-      `).join('');
+      container.innerHTML = renderSecSearchResults(companies);
+      container.querySelectorAll('button[data-sec-ticker]').forEach(button => {
+        button.addEventListener('click', () => loadSecFiling(button.dataset.secTicker));
+      });
     }
-  } catch(e) { if (e.name !== 'AbortError' && container) container.innerHTML = `<div style="color:var(--accent-red);">Error: ${e.message}</div>`; }
+  } catch(e) { if (e.name !== 'AbortError' && container) container.innerHTML = `<div style="color:var(--accent-red);">Error: ${escapeHtml(e.message)}</div>`; }
 }
 
 async function loadSecFiling(ticker) {
   const container = document.querySelector('#page-research .filing-detail, #secFilingDetail');
   if (container) container.innerHTML = '<div class="small" style="color:var(--text-muted);">Loading filings…</div>';
   try {
-    const r = await apiFetch(`/api/stock/${ticker}/filings`);
+    const r = await apiFetch(`/api/stock/${encodeURIComponent(String(ticker || ''))}/filings`);
     const d = await r.json();
-    const filings = d.filings || [];
-    const fin = d.financials || {};
     if (container) {
-      container.innerHTML = `
-        <div style="margin-bottom:16px;">
-          <div class="label" style="margin-bottom:8px;">Recent Filings</div>
-          ${filings.slice(0, 8).map(f => `
-            <div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
-              <span style="color:var(--accent-blue);font-weight:600;width:50px;">${f.form_type || f.type || ''}</span>
-              <span style="color:var(--text-muted);width:100px;">${f.filed_at || f.date || ''}</span>
-              <span style="color:var(--text-secondary);">${f.description || f.title || ''}</span>
-            </div>
-          `).join('')}
-        </div>
-        ${fin.revenues ? `
-        <div>
-          <div class="label" style="margin-bottom:8px;">Revenue Trend</div>
-          ${(fin.revenues || []).slice(-6).map(q => `
-            <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px;font-size:13px;">
-              <span style="width:80px;color:var(--text-muted);">${q.period || ''}</span>
-              <div style="flex:1;background:var(--bg-secondary);border-radius:3px;height:16px;position:relative;overflow:hidden;">
-                <div style="width:${Math.min((q.value / Math.max(...(fin.revenues||[]).map(x=>x.value||0))) * 100, 100)}%;height:100%;background:var(--accent-blue);border-radius:3px;"></div>
-              </div>
-              <span style="width:80px;text-align:right;">${q.value ? fmt$(q.value/1e9, 1)+'B' : '—'}</span>
-            </div>
-          `).join('')}
-        </div>
-        ` : ''}
-      `;
+      container.innerHTML = renderSecFilingData(d);
     }
-  } catch(e) { if (container) container.innerHTML = `<div style="color:var(--accent-red);">Error: ${e.message}</div>`; }
+  } catch(e) { if (container) container.innerHTML = `<div style="color:var(--accent-red);">Error: ${escapeHtml(e.message)}</div>`; }
 }
 
 // ── ALERTS PAGE ───────────────────────────────────────────────────────
@@ -3124,10 +3189,10 @@ async function loadAlertsPage(signal) {
     container.innerHTML = alerts.map(a => `
       <div class="alert-row ${a.severity === 'CRITICAL' ? 'sev-critical' : a.severity === 'WARNING' ? 'sev-warning' : ''}">
         <div>
-          <div class="alert-title">${a.title || ''}</div>
-          <div class="alert-sub">${a.sub || ''} · ${a.time || ''}</div>
+          <div class="alert-title">${escapeHtml(a.title || '')}</div>
+          <div class="alert-sub">${escapeHtml(a.sub || '')} · ${escapeHtml(a.time || '')}</div>
         </div>
-        <span class="alert-sev">${a.severity || ''}</span>
+        <span class="alert-sev">${escapeHtml(a.severity || '')}</span>
       </div>
     `).join('');
 
@@ -3162,12 +3227,12 @@ async function loadModelsPage(signal) {
     if (tbody && d.models?.length) {
       tbody.innerHTML = d.models.map(m => `
         <tr>
-          <td class="mono">${m.ticker}</td>
+          <td class="mono">${escapeHtml(m.ticker || '')}</td>
           <td class="mono">${m.xgb_acc != null ? m.xgb_acc.toFixed(1) + '%' : '—'}</td>
           <td class="mono">${m.lstm_acc != null ? m.lstm_acc.toFixed(1) + '%' : '—'}</td>
           <td class="mono">${m.ens_acc != null ? m.ens_acc.toFixed(1) + '%' : '—'}</td>
           <td class="mono" style="color:var(--text-muted)">${m.n_train || '—'}</td>
-          <td class="small" style="color:var(--text-muted)">${m.trained_at || '—'}</td>
+          <td class="small" style="color:var(--text-muted)">${escapeHtml(m.trained_at || '—')}</td>
         </tr>
       `).join('');
     } else if (tbody) {
@@ -3247,7 +3312,7 @@ let chatThreadId = localStorage.getItem('raphi_chat_thread_id') || generateChatT
 setChatThreadId(chatThreadId);
 
 function escapeHtml(raw) {
-  return String(raw || '').replace(/[&<>"']/g, ch => ({
+  return String(raw ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
 }
@@ -3756,13 +3821,14 @@ function showToast(msg, isError = false) {
 // ── APP ACTIONS / BUTTON WIRING ──────────────────────────────────────
 function goHome(event) {
   event?.preventDefault?.();
-  switchPage('dashboard');
-  window.location.hash = '#dashboard';
+  switchPage('research');
 }
 
 function analyzeTicker(ticker) {
   setCurrentStockTicker(normalizeTicker(ticker) || currentStockTicker);
-  switchPage('stock');
+  activateContextTab('overview');
+  if (!document.getElementById('page-research')?.classList.contains('active')) switchPage('research');
+  loadStockPage(getPageSignal());
 }
 
 function downloadFile(filename, content, type = 'application/json') {
@@ -4060,8 +4126,7 @@ function newResearchNote(template = 'Blank research note') {
 
 function revealRaphiKey() {
   const el = document.getElementById('settingsRaphiKeyMasked');
-  const token = getSessionToken();
-  if (el) el.textContent = token ? `session:${token.slice(0, 12)}...${token.slice(-8)}` : 'No session stored in browser';
+  if (el) el.textContent = 'Session is held in an HttpOnly cookie and is not readable from this page';
 }
 
 function rotateRaphiKey() {
@@ -4077,7 +4142,9 @@ if (topbarSearch) {
       if (val) {
         topbarSearch.value = '';
         setCurrentStockTicker(val);
-        switchPage('stock');
+        activateContextTab('overview');
+        if (!document.getElementById('page-research')?.classList.contains('active')) switchPage('research');
+        loadStockPage(getPageSignal());
       }
     }
   });

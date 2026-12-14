@@ -18,6 +18,16 @@ RUN pip install --upgrade pip \
 
 COPY . /app
 
+# Run as a non-root user. /app/data is a mounted volume (SEC data, citation index,
+# per-user sign-in store), so the image carries no data or secrets.
+RUN useradd --create-home --uid 10001 raphi \
+    && mkdir -p /app/data /app/.model_cache /app/.raphi_audit /app/.raphi_memory \
+    && chown -R raphi:raphi /app/data /app/.model_cache /app/.raphi_audit /app/.raphi_memory
+ENV RAPHI_USERS_FILE=/app/data/.secrets/raphi_users.json \
+    RAPHI_COOKIE_SECURE=1 \
+    RAPHI_REQUIRE_USER_STORE=1
+USER raphi
+
 EXPOSE 9999
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

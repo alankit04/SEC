@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
@@ -12,6 +13,12 @@ os.environ.pop("SENTRY_DSN", None)
 os.environ["RAPHI_API_KEY"] = "test-key"
 
 import raphi_server
+
+
+# This file tests the legacy chat-agentic pipeline; opt into it explicitly.
+@pytest.fixture(autouse=True)
+def _use_legacy_chat_agentic(monkeypatch):
+    monkeypatch.setenv("RAPHI_LEGACY_CHAT_AGENTIC", "1")
 
 
 CHAT_HEADERS = {

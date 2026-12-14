@@ -217,6 +217,26 @@ class CitationIndex:
                     text
                 )
             """)
+            # Migrate: old on-disk FTS table lacks user_scope; FTS5 can't ALTER,
+            # so drop and recreate (the index is a cache; loss is acceptable).
+            fts_row = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='citation_fts'"
+            ).fetchone()
+            if fts_row and "user_scope" not in fts_row[0]:
+                conn.execute("DROP TABLE citation_fts")
+                conn.execute("""
+                    CREATE VIRTUAL TABLE citation_fts
+                    USING fts5(
+                        chunk_id UNINDEXED,
+                        source_id UNINDEXED,
+                        user_scope,
+                        ticker,
+                        source_type,
+                        title,
+                        url UNINDEXED,
+                        text
+                    )
+                """)
             cols = [row[1] for row in conn.execute("PRAGMA table_info(citation_sources)").fetchall()]
             if "user_scope" not in cols:
                 conn.execute("ALTER TABLE citation_sources ADD COLUMN user_scope TEXT NOT NULL DEFAULT 'global'")

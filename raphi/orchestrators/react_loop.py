@@ -39,6 +39,7 @@ from raphi.evidence import screen
 from raphi.evidence.normalizer import described
 
 ITERATION_CAP = 8
+EARLY_ANSWER_REPROMPTS = 2   # answers sent back for skipping hypotheses, per run
 MAX_NOOP_REFUNDS = 3
 MAX_REQUESTS_PER_TURN = 3
 
@@ -113,8 +114,21 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
         if on_event is not None:
             on_event({"text": text})
 
+    # Prepend up to the last 3 exchanges so the brain sees conversation context.
+    effective_query = query
+    if history:
+        turns = []
+        for turn in history[-6:]:
+            role = str(turn.get("role", "")).capitalize()[:20]
+            content = str(turn.get("content", "")).strip()[:400]
+            if role and content:
+                turns.append(f"{role}: {content}")
+        if turns:
+            effective_query = ("Prior conversation:\n" + "\n".join(turns) +
+                               "\n\nCurrent question: " + query)
+
     state = WorkflowState(
-        run_id=str(uuid.uuid4()), user_query=query, intent="agentic",
+        run_id=str(uuid.uuid4()), user_query=effective_query, intent="agentic",
         risk_class="medium", entities=[], tickers=[])
     if user_context and user_context.get("validated_tickers"):
         state.validated_tickers = list(user_context["validated_tickers"])
@@ -380,6 +394,19 @@ def run_react_loop(query: str, *, brain=None, verifier=None, policy: EvidencePol
                     hypothesis.supporting_ev.append(observation_id)
                 state.grounding_spans.setdefault(hypothesis.id, {}).setdefault(
                     new_status, {})[observation_id] = span
+
+        # An answer before any hypothesis is set out skips the whole method (small local
+        # models do this on turn one). Send it back with the format, a bounded number of
+        # times; after that, finalize as usual and report insufficient evidence.
+        if (not rejected and step.kind == "answer" and not state.hypotheses
+                and not staged_hypotheses and ctx.get("early_answer_reprompts", 0) < EARLY_ANSWER_REPROMPTS):
+            ctx["early_answer_reprompts"] = ctx.get("early_answer_reprompts", 0) + 1
+            state.rejections.append({"reason": "answer_before_hypotheses", "target": None})
+            ctx["reprompt"] = ("you answered before setting out any hypotheses. First write 'Need:', then "
+                               "'Hypotheses:' with at least two competing explanations, one per line, as "
+                               "'H1 <claim> [status: open]', then 'Thought:', 'Action:' and 'Action Input:' "
+                               "to fetch evidence that separates them. Do not answer yet.")
+            rejected = True
 
         # A rejected state change invalidates the rest of the step: do not honor an
         # action or answer emitted in the same breath — force a re-prompt instead.

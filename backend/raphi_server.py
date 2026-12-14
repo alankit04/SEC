@@ -67,7 +67,8 @@ from ml_model          import SignalEngine
 from gnn_model         import GNNSignalEngine
 from portfolio_manager import PortfolioManager
 from a2a_executor_v2   import RaphiAgent, RaphiAgentExecutor
-from security          import TokenAuth, init_sentry, issue_browser_session_token, sanitize_user_input
+from security          import TokenAuth, init_sentry, issue_browser_session_token, sanitize_user_input, SESSION_COOKIE, csv_env
+import user_store
 from graph_memory      import GraphMemoryError, get_graph_memory
 from llm_guardrails    import GuardrailContext, validate_and_repair_response
 from conviction_store  import (
@@ -300,7 +301,23 @@ app = FastAPI(
     title="RAPHI — A2A Agent Swarm",
     version="2.0.0",
     description="Real-time Agentic Platform for Human Investment Intelligence",
+    # No public route map unless explicitly enabled.
+    docs_url="/docs" if os.environ.get("RAPHI_ENABLE_DOCS", "").strip().lower() in {"1", "true", "yes"} else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if os.environ.get("RAPHI_ENABLE_DOCS", "").strip().lower() in {"1", "true", "yes"} else None,
 )
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+    )
+    return response
 
 # ── Rate limiter (slowapi) ────────────────────────────────────────────
 # data endpoints: 60/min · AI endpoints: 5/min · health: unlimited
@@ -356,6 +373,11 @@ _mount_retired_routes(app)
 def dashboard():
     """Serve the RAPHI dashboard."""
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+@app.get("/console", include_in_schema=False)
+async def voice_console():
+    """RAPHI voice console (orb UI). Sign-in and API calls use the session cookie."""
+    return FileResponse(STATIC_DIR / "console" / "index.html", headers={"Cache-Control": "no-cache"})
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -414,50 +436,92 @@ api = APIRouter(prefix="/api", tags=["data"])
 
 
 class BrowserLoginRequest(BaseModel):
-    email: str
-    tenant: str = "local"
+    email: str = Field(..., max_length=254)
+    tenant: str = Field("local", max_length=32)
+    access_code: str = Field("", max_length=256)
 
 
 _BROWSER_LOGIN_EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 _BROWSER_SESSION_TTL_SECONDS = 60 * 60 * 12
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def _cookie_secure(request: Request) -> bool:
+    if os.environ.get("RAPHI_COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}:
+        return True
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
 
 
 @api.post("/auth/login")
 @limiter.limit("10/minute")
-def browser_login(body: BrowserLoginRequest, request: Request):
-    """Issue a loopback-only browser session for the email-first dashboard login."""
-    client_host = request.client.host if request.client else ""
-    remote_login_allowed = os.environ.get("RAPHI_ALLOW_REMOTE_EMAIL_LOGIN", "").strip().lower() in {
-        "1", "true", "yes"
-    }
-    if client_host not in {"127.0.0.1", "::1", "localhost"} and not remote_login_allowed:
-        raise HTTPException(403, "Email login is restricted to loopback clients")
+def browser_login(body: BrowserLoginRequest, request: Request, response: Response):
+    """Sign in and set the session as an HttpOnly cookie (never readable by page scripts).
 
+    With a user store (scripts/raphi_user.py) every user has their own access code,
+    checked against that email's scrypt hash; role and tenants come from the record.
+    Without one, only loopback clients may sign in (email-only local dev mode).
+    """
+    client_host = request.client.host if request.client else ""
     secret = os.environ.get("RAPHI_SESSION_SECRET", "").strip() or api_key
     if not secret:
         raise HTTPException(503, "session signing is not configured")
 
     email = body.email.strip().lower()
-    if len(email) > 254 or not _BROWSER_LOGIN_EMAIL_RE.fullmatch(email):
+    tenant = (body.tenant or "local").strip().lower() or "local"
+    if not _BROWSER_LOGIN_EMAIL_RE.fullmatch(email):
         raise HTTPException(422, "email must be a valid email address")
-
-    tenant = body.tenant.strip().lower() or "local"
     if not re.fullmatch(r"[a-z0-9_-]{1,32}", tenant):
         raise HTTPException(422, "tenant must contain 1-32 lowercase letters, numbers, underscores, or hyphens")
 
-    token = issue_browser_session_token(
-        user_id=email,
-        tenant=tenant,
-        role="analyst",
-        secret=secret,
+    trust_loopback = (
+        client_host in _LOOPBACK
+        and os.environ.get("RAPHI_TRUST_LOOPBACK", "").strip().lower() in {"1", "true", "yes"}
+        and os.environ.get("RAPHI_REQUIRE_USER_STORE", "").strip().lower() not in {"1", "true", "yes"}
     )
-    return {
-        "token": token,
-        "user": email,
-        "tenant": tenant,
-        "role": "analyst",
-        "expires_in": _BROWSER_SESSION_TTL_SECONDS,
-    }
+    if trust_loopback:
+        # Your own machine, opted in: email only, no code. Role comes from the user
+        # store if this email is in it. The container sets RAPHI_REQUIRE_USER_STORE=1,
+        # so this can never apply to the deployed site.
+        try:
+            record = user_store.load_users().get(email) or {}
+        except Exception:
+            record = {}
+        role = str(record.get("role") or "analyst")
+    elif user_store.is_configured():
+        user = None
+        if tenant in csv_env("RAPHI_ALLOWED_TENANTS", "local"):
+            user = user_store.authenticate(email, body.access_code, tenant)
+        else:
+            user_store.authenticate("", body.access_code, tenant)  # same cost either way
+        if not user:
+            logger.warning("SECURITY: failed sign-in from %s", client_host or "?")
+            raise HTTPException(401, "Invalid email or access code")
+        role = user["role"]
+    elif client_host in _LOOPBACK and os.environ.get("RAPHI_REQUIRE_USER_STORE", "").strip().lower() not in {"1", "true", "yes"}:
+        role = "analyst"   # local dev mode: no user store, loopback only (never in the container)
+    else:
+        raise HTTPException(403, "Sign-in is not configured on this server")
+
+    ttl = _BROWSER_SESSION_TTL_SECONDS
+    token = issue_browser_session_token(user_id=email, tenant=tenant, role=role, secret=secret, ttl_seconds=ttl)
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=ttl, httponly=True, secure=_cookie_secure(request),
+        samesite="strict", path="/",
+    )
+    return {"user": email, "tenant": tenant, "role": role, "expires_in": ttl}
+
+
+@api.post("/auth/logout")
+def browser_logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE, path="/", samesite="strict")
+    return {"ok": True}
+
+
+@api.get("/auth/me")
+def browser_me(request: Request):
+    auth = request.scope.get("raphi_auth") or {}
+    return {"user": auth.get("sub", ""), "tenant": auth.get("tenant", ""), "role": auth.get("role", ""),
+            "auth_type": auth.get("auth_type", "")}
 
 
 # ── helpers ───────────────────────────────────────────────────────────

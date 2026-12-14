@@ -10,11 +10,12 @@ import pytest
 # The production RAPHI_API_KEY from the shell environment must not bleed into
 # the test process — the TokenAuth middleware captures api_key at import time.
 os.environ["RAPHI_API_KEY"] = "test-key"
-# The existing suite was written against the legacy agentic paths; keep them
-# selected by default here. Tests of the new defaults unset these explicitly.
-os.environ.setdefault("RAPHI_REACT_LOOP", "0")
-os.environ.setdefault("RAPHI_LEGACY_CHAT_AGENTIC", "1")
-os.environ.setdefault("RAPHI_LEGACY_A2A", "1")
+# Production defaults: ReAct loop on, legacy paths off.
+# Tests that exercise the legacy pipelines must opt in explicitly with
+# monkeypatch.setenv("RAPHI_REACT_LOOP", "0") etc.
+os.environ.setdefault("RAPHI_REACT_LOOP", "1")
+os.environ.setdefault("RAPHI_LEGACY_CHAT_AGENTIC", "0")
+os.environ.setdefault("RAPHI_LEGACY_A2A", "0")
 # Tests never spend money or write to the live memory database.
 for _key in ("ANTHROPIC_API_KEY", "FIRECRAWL_API_KEY", "CITATION_DATABASE_URL"):
     os.environ.pop(_key, None)

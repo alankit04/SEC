@@ -45,11 +45,49 @@ PUBLIC_PATHS = {
     "/health",
     "/api/health",                    # unified server health probe
     "/api/auth/login",               # email-first browser session bootstrap
+    "/api/auth/logout",              # clears the session cookie (works even if expired)
     "/",                              # dashboard HTML (GET only — POST / is A2A, checked below)
     "/static",                        # static assets prefix
-    "/docs",                          # FastAPI Swagger UI
-    "/openapi.json",
+    "/console",                       # voice console page (GET only; its API calls need a session)
 }
+if _env_bool("RAPHI_ENABLE_DOCS", False):   # off by default: no public route map
+    PUBLIC_PATHS |= {"/docs", "/openapi.json"}
+
+SESSION_COOKIE = "raphi_session"
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_JWT_ALGORITHMS = {"HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "ES256", "ES384", "ES512"}
+
+
+def csv_env(name: str, default: str = "") -> set[str]:
+    return {x.strip().lower() for x in os.environ.get(name, default).split(",") if x.strip()}
+
+
+def external_identity(claims: dict) -> dict:
+    """Map verified IdP claims to a RAPHI identity. Role and tenant are decided by
+    server config, never by the token: a token claiming role=admin gets nothing."""
+    sub = str(claims.get("email") or claims.get("sub") or "").strip().lower()
+    if not sub:
+        raise ValueError("token missing sub")
+    tenant = str(claims.get("tenant") or claims.get("tid") or "local").strip().lower()
+    if tenant not in csv_env("RAPHI_ALLOWED_TENANTS", "local"):
+        raise ValueError("tenant not allowed")
+    if sub in csv_env("RAPHI_IDP_ADMIN_SUBJECTS"):
+        role = "admin"
+    else:
+        role = os.environ.get("RAPHI_JWT_DEFAULT_ROLE", "analyst").strip().lower()
+        if role not in {"viewer", "analyst"}:
+            role = "analyst"
+    return {"sub": sub, "tenant": tenant, "role": role}
+
+
+def _same_origin(request) -> bool:
+    """CSRF check for cookie-authenticated writes: Origin (or Referer) must be this host."""
+    from urllib.parse import urlsplit
+    src = request.headers.get("origin") or request.headers.get("referer") or ""
+    if not src:
+        return False
+    host = request.headers.get("host", "")
+    return urlsplit(src).netloc.lower() == host.lower()
 
 # Paths that require auth regardless of method (A2A task endpoint)
 AUTH_REQUIRED_PATHS = {"/"}          # POST / = A2A task submission needs a key
@@ -148,7 +186,12 @@ class TokenAuth:
             raise ValueError("pyjwt is not installed")
         if not self._jwt_secret:
             raise ValueError("RAPHI_JWT_SECRET is not configured")
-        options: dict[str, bool] = {"verify_aud": bool(self._jwt_aud), "verify_iss": bool(self._jwt_iss)}
+        if self._jwt_alg not in _JWT_ALGORITHMS:
+            raise ValueError("unsupported JWT algorithm")
+        if not self._jwt_aud or not self._jwt_iss:
+            # A token the IdP minted for some other app must not work here.
+            raise ValueError("RAPHI_JWT_ISSUER and RAPHI_JWT_AUDIENCE are required")
+        options: dict[str, bool] = {"verify_aud": True, "verify_iss": True, "require": ["exp", "sub"]}
         kwargs: dict[str, Any] = {"algorithms": [self._jwt_alg], "options": options}
         if self._jwt_aud:
             kwargs["audience"] = self._jwt_aud
@@ -186,7 +229,7 @@ class TokenAuth:
         # H1/M3: MCP bridge uses X-Internal-Token — validate before external key check
         internal = request.headers.get("X-Internal-Token", "").strip()
         if internal:
-            if self._internal_token and internal == self._internal_token:
+            if self._internal_token and hmac.compare_digest(internal.encode(), self._internal_token.encode()):
                 await self.app(scope, receive, send)
                 return
             # Token present but wrong — reject immediately (don't fall through to API key)
@@ -212,6 +255,30 @@ class TokenAuth:
 
         bearer = request.headers.get("Authorization", "")
         bearer_token = bearer.removeprefix("Bearer ").strip() if bearer.startswith("Bearer ") else ""
+
+        # Browser session in an HttpOnly cookie (never readable by page scripts).
+        cookie_token = request.cookies.get(SESSION_COOKIE, "")
+        if cookie_token and not bearer_token and self._session_secret:
+            try:
+                claims = decode_browser_session_token(cookie_token, self._session_secret)
+            except Exception:
+                claims = None
+            if claims is not None:
+                if request.method not in _SAFE_METHODS and not _same_origin(request):
+                    _capture_security_event("[RAPHI] cross-origin write with session cookie",
+                                            path=path, ip=client_host or "unknown")
+                    await Response(content='{"error": "Forbidden"}', status_code=403,
+                                   media_type="application/json")(scope, receive, send)
+                    return
+                scope["raphi_auth"] = {
+                    "auth_type": "session",
+                    "sub": str(claims.get("sub") or "").strip(),
+                    "tenant": str(claims.get("tenant") or "local").strip().lower(),
+                    "role": str(claims.get("role") or "analyst").strip().lower(),
+                    "claims": claims,
+                }
+                await self.app(scope, receive, send)
+                return
         # Only credential decoding is guarded; the downstream app call stays outside
         # the try so route exceptions propagate (500) instead of becoming a 401.
         if bearer_token and self._session_secret:
@@ -236,17 +303,11 @@ class TokenAuth:
             jwt_auth = None
             try:
                 claims = self._decode_jwt(bearer_token)
-                jwt_auth = {
-                    "auth_type": "jwt",
-                    "sub": str(claims.get("sub") or "").strip(),
-                    "tenant": str(claims.get("tenant") or claims.get("tid") or "local").strip().lower(),
-                    "role": str(claims.get("role") or claims.get("raphi_role") or "analyst").strip().lower(),
-                    "claims": claims,
-                }
+                jwt_auth = {"auth_type": "jwt", **external_identity(claims), "claims": claims}
             except Exception as exc:
                 if self._require_jwt:
                     response = Response(
-                        content=f'{{"error": "Unauthorized JWT: {str(exc)[:180]}"}}',
+                        content='{"error": "Unauthorized"}',
                         status_code=401,
                         media_type="application/json",
                     )
@@ -270,7 +331,7 @@ class TokenAuth:
             await response(scope, receive, send)
             return
 
-        if not token or token != self._api_key:
+        if not token or not hmac.compare_digest(token.encode(), self._api_key.encode()):
             _capture_security_event(
                 "[RAPHI] Unauthorized A2A access attempt",
                 level="warning",

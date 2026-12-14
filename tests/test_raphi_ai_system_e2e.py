@@ -10,6 +10,12 @@ from unittest.mock import patch
 os.environ.setdefault("RAPHI_API_KEY", "test-key")
 from backend.raphi_server import app
 
+
+# This file exercises the legacy agentic pipeline; opt out of the ReAct default.
+@pytest.fixture(autouse=True)
+def _use_legacy_loop(monkeypatch):
+    monkeypatch.setenv("RAPHI_REACT_LOOP", "0")
+
 client = TestClient(app)
 _H = {"X-API-Key": "test-key"}
 

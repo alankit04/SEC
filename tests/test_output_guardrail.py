@@ -12,6 +12,8 @@ WorkflowState; the real guardrail runs against that state.
 import os
 from unittest.mock import patch
 
+import pytest
+
 os.environ.setdefault("RAPHI_API_KEY", "test-key")
 
 from fastapi.testclient import TestClient
@@ -20,6 +22,13 @@ from backend.raphi_server import app
 from raphi.orchestrators.state import WorkflowState
 
 _HEADERS = {"X-API-Key": "test-key"}
+
+
+# This file patches the legacy run_agentic_query; opt out of ReAct so the
+# patch is on the live code path.
+@pytest.fixture(autouse=True)
+def _use_legacy_loop(monkeypatch):
+    monkeypatch.setenv("RAPHI_REACT_LOOP", "0")
 
 
 def _client():

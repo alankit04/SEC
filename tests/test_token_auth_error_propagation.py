@@ -93,9 +93,14 @@ def test_valid_api_key_propagates_downstream_errors():
 
 
 def test_valid_jwt_propagates_downstream_errors(monkeypatch):
-    monkeypatch.setenv("RAPHI_JWT_SECRET", "jwt-secret")
+    import time
+    monkeypatch.setenv("RAPHI_JWT_SECRET", "jwt-secret-0123456789abcdef0123456789")
+    # IdP tokens are only accepted with issuer + audience configured and present.
+    monkeypatch.setenv("RAPHI_JWT_ISSUER", "https://idp.example")
+    monkeypatch.setenv("RAPHI_JWT_AUDIENCE", "raphi")
     client = _build_client()
-    headers = _bearer(jwt.encode({"sub": "u"}, "jwt-secret", algorithm="HS256"))
+    claims = {"sub": "u", "iss": "https://idp.example", "aud": "raphi", "exp": int(time.time()) + 600}
+    headers = _bearer(jwt.encode(claims, "jwt-secret-0123456789abcdef0123456789", algorithm="HS256"))
 
     assert client.get("/ok", headers=headers).status_code == 200
     assert client.get("/boom", headers=headers).status_code == 500

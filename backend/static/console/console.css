@@ -1,0 +1,92 @@
+
+/* VOICE occasion-grade product: quiet, cinematic, one thing on screen
+   IDEA a voice instrument: one orb you talk to, it answers only what was asked, receipts slide in beneath
+   PICTURE a 3D particle sphere that breathes idle, ripples while listening, swarms while thinking, pulses per spoken word
+   COLOUR ink #070807, bone #e8e6df, matte emerald #3ddc97, eliminated red #ff5d5d
+   TYPE Bebas Neue display + Inter, JetBrains Mono for boot log and filing spans
+   LAYOUT one screen: wordmark bar, orb owns the stage, answer + citation cards rise from the bottom; reasoning in a side drawer */
+:root{color-scheme:dark;--bg:#070807;--ink:#e8e6df;--mute:#8a8c85;--dim:#3a3c38;--line:#1c1e1b;--em:#3ddc97;--em2:rgba(61,220,151,.12);--no:#ff5d5d;--hl:rgba(61,220,151,.22)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.top{display:flex;align-items:center;gap:20px;padding:18px max(4vw,16px,env(safe-area-inset-right,0px)) 0 max(4vw,16px,env(safe-area-inset-left,0px));padding-top:calc(18px + env(safe-area-inset-top,0px));z-index:3}
+.mark{font:400 30px/1 'Bebas Neue',sans-serif;letter-spacing:.04em;opacity:0;transition:opacity .8s}
+.mark.on{opacity:1}
+.stat{display:flex;gap:16px;color:var(--mute);font:12px 'JetBrains Mono',monospace;white-space:nowrap}
+.stat i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--em);margin-right:7px;vertical-align:1px;box-shadow:0 0 8px var(--em)}
+.tbtn{margin-left:auto;display:flex;gap:8px}
+.tbtn button{background:none;border:1px solid var(--line);border-radius:99px;padding:7px 14px;color:var(--mute);font-size:13px;cursor:pointer;min-height:36px}
+.tbtn button:hover,.tbtn button[aria-pressed=true]{color:var(--ink);border-color:var(--dim)}
+.stage{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.low{position:relative;z-index:2;padding:0 max(4vw,16px,env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) max(4vw,16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;align-items:center;gap:18px}
+.phase{font:12px 'JetBrains Mono',monospace;color:var(--em);height:18px;letter-spacing:.02em}
+.frame{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:26px}
+.frame span{font:500 12px 'JetBrains Mono',monospace;padding:4px 10px;border-radius:99px;border:1px solid var(--dim);color:var(--ink);opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s}
+.frame span.in{opacity:1;transform:none}
+.frame span.t{background:var(--em);border-color:var(--em);color:var(--bg)}
+.frame span.c{color:var(--mute);border-style:dashed}
+.out{width:100%;max-width:1000px;display:none}
+.out.on{display:block}
+.verdict{font:400 clamp(46px,7.4vw,104px)/.92 'Bebas Neue',sans-serif;letter-spacing:.01em;margin:0;color:var(--ink)}
+.verdict span{color:var(--em)}
+.said{font-size:clamp(16px,1.6vw,19px);color:var(--ink);max-width:760px;margin:14px 0 0;min-height:3em}
+.said .w{opacity:.22;transition:opacity .2s}
+.said .w.on{opacity:1}
+.cite{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 4px;border-radius:5px;background:var(--em2);color:var(--em);font:500 11.5px 'JetBrains Mono',monospace;border:0;cursor:pointer;vertical-align:2px}
+.cite:hover,.cite.on{background:var(--em);color:var(--bg)}
+.cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:20px;padding-bottom:4px;scrollbar-width:none}
+.card{flex:0 0 min(320px,82vw);scroll-snap-align:start;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:rgba(14,16,14,.82);opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s,border-color .3s}
+.card.in{opacity:1;transform:none}
+.card.on{border-color:var(--em)}
+.card .h{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.card .h b{color:var(--ink);font-weight:600}
+.card q{display:block;margin:9px 0;font:12.5px/1.6 'JetBrains Mono',monospace;color:#b9bab3;quotes:none}
+.card mark{background:var(--hl);color:var(--ink);padding:0 2px}
+.card .f{font:11.5px 'JetBrains Mono',monospace;color:var(--em)}
+.card .f a{color:var(--ink)}
+.ask{width:100%;max-width:720px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--dim);padding:4px 0}
+.ask:focus-within{border-color:var(--em)}
+.ask input{flex:1;background:none;border:0;outline:0;font-size:17px;padding:12px 0;color:var(--ink)}
+.ask input::placeholder{color:var(--mute)}
+.mic{width:46px;height:46px;border-radius:50%;border:0;background:var(--em);color:var(--bg);display:grid;place-items:center;cursor:pointer;flex:none}
+.mic:disabled{opacity:.4}
+.mic svg{width:20px;height:20px}
+.hint{font-size:12px;color:var(--mute)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,100%);background:#0c0d0c;border-left:1px solid var(--line);z-index:6;padding:calc(22px + env(safe-area-inset-top,0px)) 22px 22px;overflow-y:auto;transform:translateX(100%);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.drawer.on{transform:none}
+.drawer h2{font:400 34px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:0 0 4px;display:flex;justify-content:space-between;align-items:center}
+.drawer h2 button{font:13px Inter,sans-serif;background:none;border:1px solid var(--line);border-radius:99px;padding:6px 12px;color:var(--mute);cursor:pointer}
+.drawer h3{font:500 12px 'JetBrains Mono',monospace;color:var(--mute);margin:22px 0 10px}
+.hy{padding:12px 0;border-top:1px solid var(--line)}
+.hy .n{display:flex;justify-content:space-between;font-weight:600}
+.hy .n em{font:11.5px 'JetBrains Mono',monospace;font-style:normal;color:var(--mute)}
+.hy.dead .n span{text-decoration:line-through;text-decoration-color:var(--no);text-decoration-thickness:2px;color:var(--mute)}
+.hy.dead .n em{color:var(--no)}
+.hy.live .n em{color:var(--em)}
+.hy p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.tr{display:grid;grid-template-columns:140px minmax(0,1fr) 54px;gap:10px;align-items:center;font:12px 'JetBrains Mono',monospace;padding:4px 0;color:var(--mute)}
+.tr .lane{height:6px;background:var(--line);border-radius:3px;position:relative}
+.tr .bar{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--em)}
+.tr .ms{text-align:right}
+.sig{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}
+.sig b{font:500 12px 'JetBrains Mono',monospace}
+.buy{color:var(--em)}.sell{color:var(--no)}.hold{color:var(--mute)}
+.arb{margin-top:12px;font-size:13px;color:var(--ink);border-left:2px solid var(--em);padding-left:10px}
+.boot{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;align-items:flex-end;padding:max(6vw,20px);font:12.5px/1.8 'JetBrains Mono',monospace;color:var(--mute);transition:opacity .6s}
+.boot.gone{opacity:0;pointer-events:none}
+.boot b{color:var(--em);font-weight:500}
+.note{position:fixed;left:max(4vw,16px);bottom:calc(8px + env(safe-area-inset-bottom,0px));font:11px 'JetBrains Mono',monospace;color:var(--dim);z-index:1}
+@media(max-width:700px){.stat span+span{display:none}.note{display:none}.low{gap:12px}}
+@media(max-height:640px){.verdict{font-size:44px}.cards{margin-top:12px}}
+@media(prefers-reduced-motion:reduce){.card,.drawer,.boot{transition:none}}
+.signin{width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
+.signin[hidden],.ask[hidden],[hidden]{display:none!important}
+.signin input{background:none;border:0;border-bottom:1px solid var(--dim);color:var(--ink);font-size:17px;padding:12px 0;outline:0}
+.signin input:focus{border-color:var(--em)}
+.go{min-height:46px;border:0;border-radius:99px;background:var(--em);color:var(--bg);font-weight:600;cursor:pointer}
+.go:disabled{opacity:.5}
+.card a{color:var(--ink)}

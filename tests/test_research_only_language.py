@@ -478,6 +478,11 @@ def _assert_card_text_research_only(text: str):
 
 
 def test_agent_card_endpoint_is_research_only():
+    # The /.well-known/ route is only mounted when RAPHI_LEGACY_A2A=1 (at import
+    # time). Skip rather than fail when A2A routes are off by default.
+    if os.environ.get("RAPHI_LEGACY_A2A", "0") not in ("1", "true", "yes", "on"):
+        import pytest
+        pytest.skip("RAPHI_LEGACY_A2A is off; /.well-known/ route not mounted")
     response = _client().get("/.well-known/agent-card.json")
     assert response.status_code == 200
     card = response.json()

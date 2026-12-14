@@ -46,7 +46,7 @@ def _node(functions, body):
 # ── 1. stock actions need a ticker ───────────────────────────────────────────
 
 def test_stock_action_buttons_start_disabled_in_the_markup():
-    for label, btn_id in (("Add to portfolio", "stockAddBtn"), ("Generate memo", "stockMemoBtn")):
+    for label, btn_id in (("Add", "stockAddBtn"), ("Memo", "stockMemoBtn")):
         tag = re.search(rf'<button[^>]*id="{btn_id}"[^>]*>{label}</button>', SOURCE)
         assert tag, f"{btn_id} missing"
         assert " disabled" in tag.group(0)

@@ -59,7 +59,12 @@ FORBIDDEN_LITERALS = [
 ]
 
 # id -> one-line reason. Keep as small as possible.
-INTENTIONALLY_REMOVED = {}
+INTENTIONALLY_REMOVED = {
+    # Dashboard page removed in UI redesign (merged into Research split-pane)
+    "dashRefreshInfo", "refreshBtn",
+    "mc-accuracy", "mc-accuracy-sub", "mc-alpha", "mc-alpha-sub",
+    "mc-signals", "mc-signals-sub", "mc-var", "mc-var-sub",
+}
 
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
@@ -180,5 +185,8 @@ def test_news_sentiment_block_starts_hidden_and_loader_toggles_it():
 
 
 def test_dashboard_metric_subs_do_not_default_to_loading():
+    # Dashboard page removed in UI redesign; skip if mc-alpha-sub is gone
+    if 'id="mc-alpha-sub"' not in MARKUP:
+        pytest.skip("Dashboard page removed in redesign — metric sub cards no longer in markup")
     for i in ("alpha", "signals", "var", "accuracy"):
         assert f'id="mc-{i}-sub">—<' in MARKUP

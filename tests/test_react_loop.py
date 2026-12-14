@@ -419,3 +419,31 @@ def test_noop_restatement_of_need_is_refunded(monkeypatch):
 
     assert state.iteration == len(brain.prompts) - 1
     assert not state.rejections
+
+
+def test_answer_before_hypotheses_is_sent_back(monkeypatch):
+    # Small local brains (Qwen 7B) answer on turn one without setting out hypotheses.
+    import raphi.orchestrators.evidence_resolver as er
+    monkeypatch.setattr(er, "call_tool",
+                        lambda name, **kw: {"ticker": "AAPL",
+                                            "raw_excerpt": "several components are single-source"})
+    premature = "Answer: Probably fine.\nCites:\n"
+    good = ('Update:\n'
+            'H2 [eliminated] obs=ev_1 span="single-source"\n'
+            'Answer: Material but disclosed.\nCites: ev_1\n')
+    brain = ScriptedBrain(outputs=[premature, SETUP, good])
+    state = run_react_loop("Is AAPL supply chain risky?", brain=brain, user_context=_ctx())
+    assert any(r["reason"] == "answer_before_hypotheses" for r in state.rejections)
+    assert brain.was_reprompted_with("answered before setting out any hypotheses")
+    assert {h.id for h in state.hypotheses} == {"H1", "H2"}
+    assert state.final_answer.startswith("Conclusion: concentrated single-source exposure")
+
+
+def test_early_answer_reprompts_are_bounded(monkeypatch):
+    import raphi.orchestrators.evidence_resolver as er
+    monkeypatch.setattr(er, "call_tool", lambda name, **kw: {"ticker": "AAPL"})
+    brain = ScriptedBrain(outputs=["Answer: no idea\nCites:\n"] * 10)
+    state = run_react_loop("q", brain=brain, user_context=_ctx())
+    early = [r for r in state.rejections if r["reason"] == "answer_before_hypotheses"]
+    assert len(early) == 2 and len(state.transcript) == 3     # 2 sent back, 3rd finalizes
+    assert not state.hypotheses

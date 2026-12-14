@@ -14,11 +14,16 @@ NODE = shutil.which("node") or "/opt/homebrew/bin/node"
 
 _RENDER_FUNCTIONS = (
     "escapeHtml",
+    "fmt$",
+    "normalizeSignalDirection",
     "inlineMarkdown",
     "renderMarkdownTable",
     "extractMetricStrip",
     "renderProfessionalResponse",
     "renderAgenticResult",
+    "renderSecSearchResults",
+    "renderSecFilingData",
+    "renderSignalCard",
 )
 
 XSS_IMG = "<img src=x onerror=alert(1)>"
@@ -158,6 +163,34 @@ def _render(render_js: str, payload, tmp_path) -> str:
     return json.loads(proc.stdout)["html"]
 
 
+def _render_api_surfaces(render_js: str, payload, tmp_path) -> dict:
+    script = (
+        render_js
+        + "\n\nconst chunks = [];\n"
+        "process.stdin.on('data', c => chunks.push(c));\n"
+        "process.stdin.on('end', () => {\n"
+        "  const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));\n"
+        "  process.stdout.write(JSON.stringify({\n"
+        "    search: renderSecSearchResults(payload.companies),\n"
+        "    filing: renderSecFilingData(payload.filing),\n"
+        "    signal: renderSignalCard(payload.signal),\n"
+        "    zero: escapeHtml(0)\n"
+        "  }));\n"
+        "});\n"
+    )
+    script_path = tmp_path / "render_api_surfaces.js"
+    script_path.write_text(script, encoding="utf-8")
+    proc = subprocess.run(
+        [NODE, str(script_path)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
 def _uncertain_payload(final_answer="The evidence is inconclusive."):
     return {
         "run_id": "run-123",
@@ -286,6 +319,39 @@ def test_source_labels_and_urls_are_escaped(render_js, tmp_path):
     p["evidence_sources"]["ev_1"][0]["label"] = XSS_IMG
     html = _render(render_js, p, tmp_path)
     assert XSS_IMG not in html and '"onmouseover="' not in html
+
+
+def test_sec_search_filing_and_signal_api_data_are_escaped(render_js, tmp_path):
+    payload = {
+        "companies": [{
+            "ticker": '" onfocus="alert(1)',
+            "name": XSS_IMG,
+            "sic_description": XSS_SCRIPT,
+        }],
+        "filing": {
+            "filings": [{
+                "form_type": XSS_IMG,
+                "filed_at": XSS_SCRIPT,
+                "description": XSS_IMG,
+            }],
+            "financials": {
+                "revenues": [{"period": XSS_SCRIPT, "value": XSS_IMG}],
+            },
+        },
+        "signal": {"ticker": XSS_IMG, "thesis": XSS_SCRIPT},
+    }
+
+    rendered = _render_api_surfaces(render_js, payload, tmp_path)
+    combined_html = "\n".join(rendered.values())
+
+    assert "<img" not in combined_html.lower()
+    assert "<script" not in combined_html.lower()
+    assert 'onfocus="alert(1)' not in rendered["search"].lower()
+    assert "onclick=" not in rendered["search"].lower()
+    assert "data-sec-ticker=" in rendered["search"]
+    assert "width:NaN%" not in rendered["filing"]
+    assert "background:url(" not in rendered["filing"].lower()
+    assert rendered["zero"] == "0"
 
 
 def test_reasoning_is_collapsed_and_the_answer_comes_first(render_js, tmp_path):

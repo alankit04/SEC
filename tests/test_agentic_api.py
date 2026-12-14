@@ -8,6 +8,13 @@ from backend.raphi_server import app
 _HEADERS = {"X-API-Key": "test-key"}
 
 
+# These tests hit the agentic route with no brain mock; opt into the legacy
+# pipeline so they don't attempt a live Claude call.
+@pytest.fixture(autouse=True)
+def _use_legacy_loop(monkeypatch):
+    monkeypatch.setenv("RAPHI_REACT_LOOP", "0")
+
+
 def test_agentic_research_query():
     client = TestClient(app)
     payload = {
