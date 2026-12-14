@@ -115,6 +115,35 @@ init_sentry()  # no-op
 
 logger = logging.getLogger("raphi.server")
 
+
+# ── Keep Clerk sign-in tokens out of the logs ─────────────────────────
+# When Google/Apple/Microsoft send a user back, Clerk puts a short-lived signed token
+# in the address (?__clerk_handshake=...). Uvicorn logs every address, so redact
+# Clerk's values before a line is written. The browser still gets the full URL.
+_CLERK_URL_SECRET_RE = re.compile(r"((?:__clerk_[A-Za-z0-9_]+|__session|__client_uat)=)[^&\s\"']+")
+
+
+def _redact_clerk_tokens(value):
+    return _CLERK_URL_SECRET_RE.sub(r"\1[redacted]", value) if isinstance(value, str) else value
+
+
+class ClerkTokenLogFilter(logging.Filter):
+    """Redacts Clerk tokens in a log record's message and arguments; never drops a line."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = _redact_clerk_tokens(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(_redact_clerk_tokens(a) for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: _redact_clerk_tokens(v) for k, v in record.args.items()}
+        return True
+
+
+for _log_name in ("uvicorn.access", "uvicorn.error"):
+    _log = logging.getLogger(_log_name)
+    if not any(isinstance(f, ClerkTokenLogFilter) for f in _log.filters):
+        _log.addFilter(ClerkTokenLogFilter())
+
 # ── Paths ─────────────────────────────────────────────────────────────
 BASE       = Path(__file__).parent.parent
 STATIC_DIR = Path(__file__).parent / "static"
