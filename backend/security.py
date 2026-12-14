@@ -44,7 +44,8 @@ PUBLIC_PATHS = {
     "/.well-known/agent-card.json",   # A2A agent card (current A2A spec)
     "/health",
     "/api/health",                    # unified server health probe
-    "/api/auth/login",               # email-first browser session bootstrap
+    "/api/auth/clerk",               # exchanges a Clerk session token for a RAPHI session
+    "/api/auth/config",              # Clerk publishable key for the sign-in page (public by design)
     "/api/auth/logout",              # clears the session cookie (works even if expired)
     "/",                              # dashboard HTML (GET only — POST / is A2A, checked below)
     "/static",                        # static assets prefix
@@ -139,6 +140,70 @@ def issue_browser_session_token(
     body = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     sig = _b64url_encode(hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).digest())
     return f"raphi.{body}.{sig}"
+
+
+# ── Clerk sign-in ─────────────────────────────────────────────────────
+# People sign in with Clerk in the browser. The page sends its short-lived Clerk session
+# token once to /api/auth/clerk; RAPHI verifies it here and issues its own session cookie.
+_CLERK_JWKS_CLIENTS: dict[str, Any] = {}
+
+
+def clerk_frontend_api(publishable_key: str) -> str:
+    """The instance's Frontend API host, encoded in the publishable key:
+    pk_(test|live)_ + base64("<host>$")."""
+    key = (publishable_key or "").strip()
+    m = re.fullmatch(r"pk_(?:test|live)_([A-Za-z0-9+/=_-]+)", key)
+    if not m:
+        raise ValueError("not a Clerk publishable key")
+    encoded = m.group(1)
+    try:
+        decoded = base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=False).decode("ascii")
+    except Exception as exc:
+        raise ValueError("not a Clerk publishable key") from exc
+    if not decoded.endswith("$"):
+        raise ValueError("not a Clerk publishable key")
+    host = decoded[:-1]
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", host):
+        raise ValueError("not a Clerk publishable key")
+    return host
+
+
+def _clerk_signing_key(token: str, frontend_api: str):
+    """The public key that signed `token`, from the instance's JWKS (cached)."""
+    if jwt is None:
+        raise ValueError("pyjwt is not installed")
+    client = _CLERK_JWKS_CLIENTS.get(frontend_api)
+    if client is None:
+        client = jwt.PyJWKClient(f"https://{frontend_api}/.well-known/jwks.json",
+                                 cache_keys=True, lifespan=3600, timeout=10)
+        _CLERK_JWKS_CLIENTS[frontend_api] = client
+    return client.get_signing_key_from_jwt(token).key
+
+
+def verify_clerk_session_token(token: str, *, publishable_key: str, authorized_parties: set[str]) -> dict[str, Any]:
+    """Verify a Clerk session token: RS256 signature from this instance's JWKS, issuer,
+    exp/nbf, and an `azp` naming one of our own origins (so a token minted for another
+    site can't be replayed here). Raises ValueError on any failure."""
+    if jwt is None:
+        raise ValueError("pyjwt is not installed")
+    frontend_api = clerk_frontend_api(publishable_key)
+    try:
+        claims = jwt.decode(
+            token,
+            _clerk_signing_key(token, frontend_api),
+            algorithms=["RS256"],
+            issuer=f"https://{frontend_api}",
+            leeway=5,
+            options={"require": ["exp", "iat", "iss", "sub"], "verify_aud": False},
+        )
+    except Exception as exc:
+        raise ValueError(f"invalid Clerk token: {type(exc).__name__}") from exc
+    azp = str(claims.get("azp") or "").strip().rstrip("/")
+    if not azp or azp not in {p.rstrip("/") for p in authorized_parties}:
+        raise ValueError("Clerk token was issued for another origin")
+    if not str(claims.get("sub") or "").strip():
+        raise ValueError("Clerk token has no subject")
+    return claims
 
 
 def decode_browser_session_token(token: str, secret: str) -> dict[str, Any]:

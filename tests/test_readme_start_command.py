@@ -25,8 +25,8 @@ COMPOSE = REPO_ROOT / "docker-compose.demo.yml"
 
 START_COMMAND = "uvicorn backend.raphi_server:app --host 127.0.0.1 --port 9999 --env-file .env"
 LOGIN_SENTENCE = (
-    "Email login is local-only; set RAPHI_SESSION_SECRET (separate from "
-    "RAPHI_API_KEY) and RAPHI_ALLOW_REMOTE_EMAIL_LOGIN only behind real auth."
+    "People sign in with Clerk: set CLERK_PUBLISHABLE_KEY, and RAPHI_SESSION_SECRET "
+    "(separate from RAPHI_API_KEY), then open http://localhost:9999."
 )
 _START_RE = re.compile(r"^\s*(uvicorn\s+backend\.raphi_server:app\b[^\n]*)$", re.MULTILINE)
 

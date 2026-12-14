@@ -683,7 +683,7 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 <main id="screen-landing" class="screen active" aria-labelledby="landingTitle">
   <div class="entry">
     <div class="entry-brand">
-      <button class="landing-logo-button" type="button" aria-label="RAPHI, go to the email field" onclick="focusLandingConnect()"><span class="logo-mark" aria-hidden="true">R</span>RAPHI</button>
+      <button class="landing-logo-button" type="button" aria-label="RAPHI, go to sign-in" onclick="focusLandingConnect()"><span class="logo-mark" aria-hidden="true">R</span>RAPHI</button>
     </div>
     <div class="entry-grid">
       <div class="entry-copy">
@@ -697,42 +697,12 @@ tr.is-contradicted td:first-child { box-shadow: inset 2px 0 0 var(--short); padd
 
       <section class="entry-form" id="landingConnectCard" aria-labelledby="landingFormTitle">
         <h2 id="landingFormTitle">Sign in</h2>
-        <p class="lede">Use your work email. No password is needed for local access.</p>
-        <form class="form-stack" onsubmit="connectFromLanding(); return false;" novalidate>
-          <div class="form-group">
-            <label class="form-label" for="landingEmail">Work email</label>
-            <input class="form-input" type="email" id="landingEmail" placeholder="name@company.com" autocomplete="email" aria-describedby="landingConnectError">
-          </div>
-          <div id="landingConnectError" class="form-error" role="alert" style="display:none;"></div>
-          <button class="btn-primary btn-block" type="submit">Continue</button>
-        </form>
-        <p class="form-note">Your email is stored in this browser and sent only to the local RAPHI server.</p>
+        <p class="lede">Sign in with your RAPHI account.</p>
+        <div id="clerkSignIn" aria-live="polite"><p class="form-note" id="clerkLoading">Loading sign-in…</p></div>
+        <div id="landingConnectError" class="form-error" role="alert" style="display:none;"></div>
+        <p class="form-note">Sign-in is handled by Clerk. RAPHI keeps its own session in a secure cookie that page scripts cannot read.</p>
       </section>
     </div>
-  </div>
-</main>
-
-<!-- ============================================================
-     SCREEN: LOGIN
-     ============================================================ -->
-<main id="screen-login" class="screen" aria-labelledby="loginTitle">
-  <div class="login-panel">
-    <div class="entry-brand"><span class="login-logo-mark" aria-hidden="true">R</span>RAPHI</div>
-    <h1 class="page-h1" id="loginTitle">Sign in</h1>
-    <p class="lede">Local access to the research workspace.</p>
-    <form class="form-stack" onsubmit="doLogin(); return false;" novalidate>
-      <div class="form-group">
-        <label class="form-label" for="loginEmail">Work email</label>
-        <input class="form-input" type="email" id="loginEmail" placeholder="name@company.com" autocomplete="email" aria-describedby="loginError">
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="loginAccessCode">Access code</label>
-        <input class="form-input" type="password" id="loginAccessCode" placeholder="Your personal access code" autocomplete="current-password" maxlength="256">
-      </div>
-      <div id="loginError" class="form-error" role="alert" style="display:none;"></div>
-      <button class="btn-primary btn-block" id="loginBtn" type="submit">Continue</button>
-    </form>
-    <p class="form-note">Your email is stored in this browser and sent only to the local RAPHI server.</p>
   </div>
 </main>
 
@@ -1418,7 +1388,7 @@ function showExpiredSessionNotice() {
   }
 }
 
-// The session lives in an HttpOnly cookie set by /api/auth/login: page scripts
+// The session lives in an HttpOnly cookie set by /api/auth/clerk: page scripts
 // never see it, and same-origin fetches send it automatically.
 async function hasSession() {
   try {
@@ -1436,142 +1406,126 @@ function authHeaders(extra = {}) {
   };
 }
 
-const WORK_EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+// ── Sign-in with Clerk ───────────────────────────────────────────
+// Clerk handles the sign-in UI. Its short-lived session token is sent once to
+// /api/auth/clerk, which verifies it and sets RAPHI's own HttpOnly cookie.
+let _clerkPromise = null;
 
-function normalizeEmail(raw) {
-  return String(raw || '').trim().toLowerCase();
-}
-
-function isCompleteWorkEmail(email) {
-  return WORK_EMAIL_RE.test(String(email || ''));
-}
-
-function guardEmailInput(el) {
-  if (!el) return;
-  el.addEventListener('input', () => {
-    const normalized = normalizeEmail(el.value);
-    if (el.value !== normalized) {
-      el.value = normalized;
-    }
+function loadScript(src, attrs = {}) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.async = false;
+    el.crossOrigin = 'anonymous';
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    el.onload = resolve;
+    el.onerror = () => reject(new Error('could not load ' + src));
+    document.head.appendChild(el);
   });
 }
 
-async function doLogin() {
-  const loginInput = document.getElementById('loginEmail');
-  const email = normalizeEmail(loginInput?.value);
-  const btn   = document.getElementById('loginBtn');
-  const errEl = document.getElementById('loginError');
+function loadClerk() {
+  if (_clerkPromise) return _clerkPromise;
+  _clerkPromise = (async () => {
+    const cfg = await fetch(`${API_BASE}/api/auth/config`, { credentials: 'same-origin' }).then(r => r.json());
+    if (!cfg.clerk_publishable_key || !cfg.clerk_frontend_api) {
+      throw new Error('not-configured');
+    }
+    const base = `https://${cfg.clerk_frontend_api}/npm`;
+    await loadScript(`${base}/@clerk/ui@1/dist/ui.browser.js`);
+    await loadScript(`${base}/@clerk/clerk-js@6/dist/clerk.browser.js`,
+                     { 'data-clerk-publishable-key': cfg.clerk_publishable_key });
+    await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+    return window.Clerk;
+  })();
+  _clerkPromise.catch(() => { _clerkPromise = null; });
+  return _clerkPromise;
+}
 
-  if (loginInput) {
-    loginInput.value = email;
-  }
-
-  if (!email) {
-    showLoginError('Enter your work email to continue.');
-    return;
-  }
-
-  if (!isCompleteWorkEmail(email)) {
-    showLoginError('Enter a complete lowercase work email (example: analyst@fund.com).');
-    return;
-  }
-
-  btn.disabled = true;
-  btn.textContent = 'Connecting…';
-  errEl.style.display = 'none';
-
+let _exchanging = false;
+async function exchangeClerkSession(clerk) {
+  if (_exchanging || !clerk.session) return;
+  _exchanging = true;
   try {
-    const tenant = (localStorage.getItem('raphi_tenant') || 'local').trim().toLowerCase() || 'local';
-    const accessCode = document.getElementById('loginAccessCode')?.value || '';
-    const loginRes = await fetch(`${API_BASE}/api/auth/login`, {
+    const token = await clerk.session.getToken();
+    const res = await fetch(`${API_BASE}/api/auth/clerk`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, tenant, access_code: accessCode }),
+      body: JSON.stringify({ token }),
     });
-    const codeInput = document.getElementById('loginAccessCode');
-    if (codeInput) codeInput.value = '';
-    if (loginRes.status === 401) {
-      showLoginError('Email or access code is not right.');
-      btn.disabled = false;
-      btn.textContent = 'Continue';
+    if (res.status === 403) {
+      showLoginError('This account is not allowed to use RAPHI. Ask an admin to add you.');
+      await clerk.signOut();
       return;
     }
-    if (!loginRes.ok) {
-      throw new Error(`HTTP ${loginRes.status}`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const me = await res.json();
     localStorage.removeItem('raphi_session_token');   // legacy: sessions are cookie-only now
-    localStorage.setItem('raphi_user', email);
-    const parts = email.split('@')[0].split(/[._-]/);
-    const initials = (parts[0][0] + (parts[1]?.[0] || parts[0][1] || '')).toUpperCase();
+    const user = String(me.user || '');
+    const name = clerk.user?.fullName || clerk.user?.primaryEmailAddress?.emailAddress || user;
+    localStorage.setItem('raphi_user', user);
+    const parts = String(name).split('@')[0].split(/[\s._-]+/).filter(Boolean);
+    const initials = ((parts[0]?.[0] || 'R') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
     localStorage.setItem('raphi_initials', initials);
-
-    const firstLogin = !localStorage.getItem('raphi_onboarded');
-    if (firstLogin) {
+    if (!localStorage.getItem('raphi_onboarded')) {
       showScreen('onboarding');
     } else {
       launchApp();
     }
   } catch (e) {
-    showLoginError('Unable to connect — please try again');
-    btn.disabled = false;
-    btn.textContent = 'Continue';
+    showLoginError('Sign-in could not be completed. Please try again.');
+  } finally {
+    _exchanging = false;
+  }
+}
+
+async function startSignIn() {
+  const mount = document.getElementById('clerkSignIn');
+  try {
+    const clerk = await loadClerk();
+    document.getElementById('clerkLoading')?.remove();
+    // Back from Google/Apple/Microsoft: finish the redirect, then come back here clean.
+    if (/sso-callback|__clerk_status|__clerk_created_session|__clerk_handshake/.test(location.href)) {
+      const home = location.origin + location.pathname;
+      try {
+        await clerk.handleRedirectCallback({
+          signInForceRedirectUrl: home, signUpForceRedirectUrl: home,
+          signInFallbackRedirectUrl: home, signUpFallbackRedirectUrl: home,
+        });
+        return;   // Clerk navigates to `home`; that load exchanges the session
+      } catch (err) {
+        console.warn('Clerk redirect callback failed', err);
+        showLoginError('Sign-in with that provider did not finish: ' + (err?.errors?.[0]?.longMessage || err?.message || 'unknown error'));
+      }
+    }
+    if (clerk.isSignedIn) {
+      await exchangeClerkSession(clerk);
+      return;
+    }
+    clerk.mountSignIn(mount, { routing: 'hash' });
+    clerk.addListener(({ session }) => { if (session) exchangeClerkSession(clerk); });
+  } catch (e) {
+    document.getElementById('clerkLoading')?.remove();
+    showLoginError(e.message === 'not-configured'
+      ? 'Sign-in is not set up on this server yet (CLERK_PUBLISHABLE_KEY).'
+      : 'Sign-in could not load. Check your connection and reload.');
   }
 }
 
 function focusLandingConnect() {
   const card = document.getElementById('landingConnectCard');
-  const input = document.getElementById('landingEmail');
-  const error = document.getElementById('landingConnectError');
-  if (error) error.style.display = 'none';
   card?.animate?.([
     { backgroundColor: 'transparent' },
     { backgroundColor: 'var(--accent-soft)' },
     { backgroundColor: 'transparent' }
   ], { duration: 520, easing: 'ease-out' });
-  input?.focus();
-}
-
-function connectFromLanding() {
-  const landingInput = document.getElementById('landingEmail');
-  const email = normalizeEmail(landingInput?.value);
-  const error = document.getElementById('landingConnectError');
-
-  if (landingInput) {
-    landingInput.value = email;
-  }
-
-  if (!email) {
-    if (error) {
-      error.textContent = 'Enter your work email to continue.';
-      error.style.display = 'block';
-    }
-    return;
-  }
-
-  if (!isCompleteWorkEmail(email)) {
-    if (error) {
-      error.textContent = 'Enter a complete lowercase work email (example: analyst@fund.com).';
-      error.style.display = 'block';
-    }
-    return;
-  }
-
-  const loginEmail = document.getElementById('loginEmail');
-  if (loginEmail) loginEmail.value = email;
-  doLogin();
+  card?.querySelector('input, button')?.focus();
 }
 
 function showLoginError(msg) {
-  const el = document.getElementById('loginError');
+  const el = document.getElementById('landingConnectError');
   if (el) { el.textContent = msg; el.style.display = 'block'; }
-  // Sign-in normally starts on the landing screen; show the error where the user is.
-  const landing = document.getElementById('screen-landing');
-  const landingErr = document.getElementById('landingConnectError');
-  if (landing?.classList.contains('active') && landingErr) {
-    landingErr.textContent = msg;
-    landingErr.style.display = 'block';
-  }
 }
 
 function completeOnboarding() {
@@ -1581,6 +1535,8 @@ function completeOnboarding() {
 
 async function logout() {
   try { await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+  // End the Clerk session too, or the next page load would sign straight back in.
+  try { await (await loadClerk()).signOut(); } catch (_) {}
   localStorage.removeItem('raphi_session_token');
   localStorage.removeItem('raphi_api_key');
   localStorage.removeItem('raphi_user');
@@ -1734,10 +1690,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Email input guards: force lowercase and require valid format at submit.
-  guardEmailInput(document.getElementById('landingEmail'));
-  guardEmailInput(document.getElementById('loginEmail'));
-
   setTabs('#page-stock', () => loadStockPage(getPageSignal()));
   setTabs('#page-signals', () => loadSignalsPage(getPageSignal()));
   setTabs('#page-shap', () => loadShapPage(getPageSignal()));
@@ -1745,12 +1697,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Init auth state
   localStorage.removeItem('raphi_session_token');   // legacy token from before cookie sessions
+  if (location.hash === '#signout') {               // sent here by the voice console
+    history.replaceState(null, '', location.pathname);
+    await logout();
+    return;
+  }
   if (await hasSession()) {
     // Already logged in
     launchApp();
   } else {
     showScreen('landing');
     showExpiredSessionNotice();
+    startSignIn();
   }
 });
 

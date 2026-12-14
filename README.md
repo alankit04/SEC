@@ -106,9 +106,7 @@ pip install -r backend/requirements.txt
 uvicorn backend.raphi_server:app --host 127.0.0.1 --port 9999 --env-file .env
 ```
 
-Email login is local-only; set RAPHI_SESSION_SECRET (separate from RAPHI_API_KEY) and RAPHI_ALLOW_REMOTE_EMAIL_LOGIN only behind real auth.
-
-Behind Docker or a reverse proxy the server sees the proxy or bridge IP rather than the browser's, so email login returns 403 there by design; the server does not trust `X-Forwarded-For`.
+People sign in with Clerk: set CLERK_PUBLISHABLE_KEY, and RAPHI_SESSION_SECRET (separate from RAPHI_API_KEY), then open http://localhost:9999. Scripts and the MCP bridge use RAPHI_API_KEY. See DEPLOY.md for Clerk setup.
 
 The server does not load `.env` by itself; `--env-file .env` is what makes `ANTHROPIC_API_KEY` and the other variables visible to it.
 
@@ -133,8 +131,13 @@ The server runs on `127.0.0.1:9999`. The UI and REST API are served from the sam
 | `RAPHI_LEGACY_A2A` | off | Deprecated. Set to `1` to serve the retired A2A agent swarm routes (`POST /`, `/.well-known/*`). |
 | `RAPHI_FIRECRAWL` | off | Set to `1` to let `web_research` use Firecrawl (paid credits) when the citation index has nothing. |
 | `RAPHI_VERIFIER_MODEL` | `claude-haiku-5-5` | The small model that checks whether a quote refutes a hypothesis. |
-| `RAPHI_SESSION_SECRET` | unset | Signs browser sessions issued by `POST /api/auth/login`. If unset, `RAPHI_API_KEY` is used. Set it to a value separate from `RAPHI_API_KEY`. |
-| `RAPHI_ALLOW_REMOTE_EMAIL_LOGIN` | off | Allows email login from non-loopback clients. Enable only behind real authentication. Sessions always get the `analyst` role. |
+| `CLERK_PUBLISHABLE_KEY` | unset | Clerk publishable key (`pk_test_…`/`pk_live_…`). People sign in with Clerk; without it the page shows "sign-in is not set up". |
+| `RAPHI_CLERK_ALLOWED_USERS` | unset | Comma-separated emails or Clerk user ids allowed to sign in. Unset: anyone your Clerk instance lets sign in. |
+| `RAPHI_CLERK_AUTHORIZED_PARTIES` | this site | Origins a Clerk token's `azp` may name. Default: the origin of the request. |
+| `RAPHI_IDP_ADMIN_SUBJECTS` | unset | Emails or Clerk user ids that get the `admin` role. Everyone else is `analyst`. |
+| `RAPHI_SESSION_SECRET` | unset | Signs RAPHI's browser session cookie, issued by `POST /api/auth/clerk`. If unset, `RAPHI_API_KEY` is used. Set it to a value separate from `RAPHI_API_KEY`. |
+| `RAPHI_RESEARCH_RATE_LIMIT_PER_MINUTE` | `5` | Research runs (`/api/agentic/query`, `/api/agentic/query/stream`) allowed per minute, per signed-in account (or per client IP when signed out). |
+| `RAPHI_MAX_CONCURRENT_RUNS` | `3` | Research runs allowed at once across all users. Extra requests get 503 (or a "busy" stream error) instead of queueing. |
 
 ---
 

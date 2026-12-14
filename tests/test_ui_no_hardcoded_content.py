@@ -64,6 +64,8 @@ INTENTIONALLY_REMOVED = {
     "dashRefreshInfo", "refreshBtn",
     "mc-accuracy", "mc-accuracy-sub", "mc-alpha", "mc-alpha-sub",
     "mc-signals", "mc-signals-sub", "mc-var", "mc-var-sub",
+    # Email/access-code sign-in replaced by Clerk's sign-in widget
+    "landingEmail", "loginBtn", "loginEmail", "loginError",
 }
 
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}

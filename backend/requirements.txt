@@ -24,3 +24,4 @@ tiktoken>=0.7.0  # tokenizer parity tests only
 pytest>=9.0.0
 
 langgraph>=0.2,<0.3
+PyJWT[crypto]>=2.8.0        # verifies Clerk session tokens (RS256 via JWKS)

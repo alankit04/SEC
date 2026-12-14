@@ -92,16 +92,9 @@ async function me(){try{const r=await fetch('/api/auth/me',{credentials:'same-or
 function signedIn(u){$('#who').textContent=u.user+' · '+u.role;$('#signin').hidden=true;$('#f').hidden=false;$('#obtn').hidden=false;
  $('#hint').textContent=SR?'Tap the mic and ask, or type and press Enter':'Type your question and press Enter (voice input needs Chrome or Edge)';$('#q').focus()}
 function signedOut(msg){$('#who').textContent='signed out';$('#f').hidden=true;$('#obtn').hidden=true;$('#out').classList.remove('on');O.ans=false;O.cyT=.5;O.scT=1;
- $('#signin').hidden=false;$('#serr').textContent=msg||'';$('#hint').textContent='';$('#em').focus()}
-$('#signin').addEventListener('submit',async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;$('#serr').textContent='';
- try{const r=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({email:$('#em').value.trim().toLowerCase(),access_code:$('#ac').value})});
-  $('#ac').value='';
-  if(r.status===401){$('#serr').textContent='Email or access code is not right.';return}
-  if(r.status===429){$('#serr').textContent='Too many tries. Wait a minute.';return}
-  if(!r.ok){$('#serr').textContent='Sign-in failed ('+r.status+').';return}
-  signedIn(await r.json())}catch(err){$('#serr').textContent='Cannot reach RAPHI.'}finally{btn.disabled=false}});
-$('#obtn').addEventListener('click',async()=>{try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'})}catch(e){}HIST.length=0;signedOut('Signed out.')});
+ $('#signin').hidden=false;$('#serr').textContent=msg||'';$('#hint').textContent='';$('#sbtn').focus()}
+/* Sign-in and sign-out happen on the main page (Clerk); the session cookie is shared. */
+$('#obtn').addEventListener('click',()=>{HIST.length=0;location.href='/#signout'});
 
 /* ── voice in: Web Speech API (Chrome/Edge/Safari) ── */
 let SR=null;try{SR=window.SpeechRecognition||window.webkitSpeechRecognition||null}catch(e){}

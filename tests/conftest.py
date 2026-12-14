@@ -62,6 +62,18 @@ def _guard(event, args):
 sys.addaudithook(_guard)
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Rate limits are per process: start every test with empty buckets, so calls made
+    across the suite never trip a route's per-minute limit. The server is imported
+    under two module names in this suite; reset whichever are loaded."""
+    for name in ("raphi_server", "backend.raphi_server"):
+        limiter = getattr(sys.modules.get(name), "limiter", None)
+        if limiter is not None:
+            limiter.reset()
+    yield
+
+
 @pytest.fixture
 def write_violations():
     return VIOLATIONS

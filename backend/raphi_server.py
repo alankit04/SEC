@@ -67,8 +67,9 @@ from ml_model          import SignalEngine
 from gnn_model         import GNNSignalEngine
 from portfolio_manager import PortfolioManager
 from a2a_executor_v2   import RaphiAgent, RaphiAgentExecutor
-from security          import TokenAuth, init_sentry, issue_browser_session_token, sanitize_user_input, SESSION_COOKIE, csv_env
-import user_store
+from security          import (TokenAuth, init_sentry, issue_browser_session_token, sanitize_user_input,
+                               SESSION_COOKIE, csv_env, clerk_frontend_api, verify_clerk_session_token,
+                               external_identity, _same_origin)
 from graph_memory      import GraphMemoryError, get_graph_memory
 from llm_guardrails    import GuardrailContext, validate_and_repair_response
 from conviction_store  import (
@@ -321,7 +322,36 @@ async def add_security_headers(request: Request, call_next):
 
 # ── Rate limiter (slowapi) ────────────────────────────────────────────
 # data endpoints: 60/min · AI endpoints: 5/min · health: unlimited
-limiter = Limiter(key_func=get_remote_address, default_limits=["200/minute"])
+def _rate_limit_key(request: Request) -> str:
+    """Who a rate limit counts against: the signed-in account, else the client IP.
+
+    The account comes only from what the auth middleware verified (never the
+    client-supplied X-User-Id). On Fly the TCP peer is Fly's proxy, so the
+    client IP is the proxy-set Fly-Client-IP header; off Fly that header is
+    client-controlled and is ignored. Proxy headers are deliberately not
+    trusted wholesale (--forwarded-allow-ips="*"): that would let a client
+    claim 127.0.0.1 and get loopback trust."""
+    auth = request.scope.get("raphi_auth") or {}
+    sub = str(auth.get("sub") or "").strip()
+    if sub:
+        tenant = str(auth.get("tenant") or "local").strip().lower()
+        return f"user:{tenant}:{sub}"
+    host = ""
+    if os.environ.get("FLY_APP_NAME"):
+        host = request.headers.get("fly-client-ip", "").strip()
+    if not host:
+        host = get_remote_address(request)
+    return f"ip:{host}"
+
+
+limiter = Limiter(key_func=_rate_limit_key, default_limits=["200/minute"])
+
+# Research runs are slow (up to ~a minute, several model calls) and may be paid:
+# limit them per account, and cap how many run at once so they cannot exhaust
+# the worker thread pool (about 6 threads on Fly's 2 vCPU machine).
+RESEARCH_RATE_LIMIT_PER_MINUTE = int(os.environ.get("RAPHI_RESEARCH_RATE_LIMIT_PER_MINUTE", "5"))
+_research_slots = threading.BoundedSemaphore(int(os.environ.get("RAPHI_MAX_CONCURRENT_RUNS", "3")))
+_RESEARCH_BUSY = "RAPHI is busy with other research right now; please try again shortly."
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -435,15 +465,11 @@ async def mcp_bridge_call(body: MCPBridgeRequest, request: Request):
 api = APIRouter(prefix="/api", tags=["data"])
 
 
-class BrowserLoginRequest(BaseModel):
-    email: str = Field(..., max_length=254)
-    tenant: str = Field("local", max_length=32)
-    access_code: str = Field("", max_length=256)
+class ClerkSignInRequest(BaseModel):
+    token: str = Field(..., min_length=20, max_length=8192)
 
 
-_BROWSER_LOGIN_EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 _BROWSER_SESSION_TTL_SECONDS = 60 * 60 * 12
-_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
 def _cookie_secure(request: Request) -> bool:
@@ -452,63 +478,67 @@ def _cookie_secure(request: Request) -> bool:
     return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
 
 
-@api.post("/auth/login")
+def _clerk_publishable_key() -> str:
+    # Clerk's CLI writes the Next.js name; accept it so its .env works unchanged.
+    return (os.environ.get("CLERK_PUBLISHABLE_KEY", "").strip()
+            or os.environ.get("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "").strip())
+
+
+def _own_origin(request: Request) -> str:
+    proto = "https" if _cookie_secure(request) else request.url.scheme
+    return f"{proto}://{request.headers.get('host', '')}".lower()
+
+
+@api.get("/auth/config")
+def auth_config():
+    """What the sign-in page needs to load Clerk. Only the publishable key, which is
+    public by design; CLERK_SECRET_KEY is never read or returned here."""
+    pk = _clerk_publishable_key()
+    try:
+        fapi = clerk_frontend_api(pk) if pk else ""
+    except ValueError:
+        logger.error("CLERK_PUBLISHABLE_KEY is not a valid Clerk publishable key")
+        pk, fapi = "", ""
+    return {"clerk_publishable_key": pk, "clerk_frontend_api": fapi}
+
+
+@api.post("/auth/clerk")
 @limiter.limit("10/minute")
-def browser_login(body: BrowserLoginRequest, request: Request, response: Response):
-    """Sign in and set the session as an HttpOnly cookie (never readable by page scripts).
+def clerk_sign_in(body: ClerkSignInRequest, request: Request, response: Response):
+    """Exchange a Clerk session token for RAPHI's own HttpOnly session cookie.
 
-    With a user store (scripts/raphi_user.py) every user has their own access code,
-    checked against that email's scrypt hash; role and tenants come from the record.
-    Without one, only loopback clients may sign in (email-only local dev mode).
-    """
-    client_host = request.client.host if request.client else ""
+    The Clerk token is verified (signature from the instance's JWKS, issuer, expiry,
+    and `azp` naming this site). Role and tenant come from server config, never the
+    token; RAPHI_CLERK_ALLOWED_USERS, if set, limits who may sign in."""
+    if not _same_origin(request):
+        raise HTTPException(403, "Forbidden")
+    pk = _clerk_publishable_key()
     secret = os.environ.get("RAPHI_SESSION_SECRET", "").strip() or api_key
-    if not secret:
-        raise HTTPException(503, "session signing is not configured")
+    if not pk or not secret:
+        raise HTTPException(503, "Sign-in is not configured on this server")
 
-    email = body.email.strip().lower()
-    tenant = (body.tenant or "local").strip().lower() or "local"
-    if not _BROWSER_LOGIN_EMAIL_RE.fullmatch(email):
-        raise HTTPException(422, "email must be a valid email address")
-    if not re.fullmatch(r"[a-z0-9_-]{1,32}", tenant):
-        raise HTTPException(422, "tenant must contain 1-32 lowercase letters, numbers, underscores, or hyphens")
+    parties = csv_env("RAPHI_CLERK_AUTHORIZED_PARTIES") or {_own_origin(request)}
+    try:
+        claims = verify_clerk_session_token(body.token, publishable_key=pk, authorized_parties=parties)
+        identity = external_identity(claims)
+    except ValueError as exc:
+        logger.warning("SECURITY: refused Clerk sign-in: %s", exc)
+        raise HTTPException(401, "Sign-in could not be verified")
 
-    trust_loopback = (
-        client_host in _LOOPBACK
-        and os.environ.get("RAPHI_TRUST_LOOPBACK", "").strip().lower() in {"1", "true", "yes"}
-        and os.environ.get("RAPHI_REQUIRE_USER_STORE", "").strip().lower() not in {"1", "true", "yes"}
-    )
-    if trust_loopback:
-        # Your own machine, opted in: email only, no code. Role comes from the user
-        # store if this email is in it. The container sets RAPHI_REQUIRE_USER_STORE=1,
-        # so this can never apply to the deployed site.
-        try:
-            record = user_store.load_users().get(email) or {}
-        except Exception:
-            record = {}
-        role = str(record.get("role") or "analyst")
-    elif user_store.is_configured():
-        user = None
-        if tenant in csv_env("RAPHI_ALLOWED_TENANTS", "local"):
-            user = user_store.authenticate(email, body.access_code, tenant)
-        else:
-            user_store.authenticate("", body.access_code, tenant)  # same cost either way
-        if not user:
-            logger.warning("SECURITY: failed sign-in from %s", client_host or "?")
-            raise HTTPException(401, "Invalid email or access code")
-        role = user["role"]
-    elif client_host in _LOOPBACK and os.environ.get("RAPHI_REQUIRE_USER_STORE", "").strip().lower() not in {"1", "true", "yes"}:
-        role = "analyst"   # local dev mode: no user store, loopback only (never in the container)
-    else:
-        raise HTTPException(403, "Sign-in is not configured on this server")
+    allowed = csv_env("RAPHI_CLERK_ALLOWED_USERS")
+    clerk_id = str(claims.get("sub") or "").strip().lower()
+    if allowed and identity["sub"] not in allowed and clerk_id not in allowed:
+        logger.warning("SECURITY: Clerk user not on RAPHI_CLERK_ALLOWED_USERS")
+        raise HTTPException(403, "This account is not allowed to use RAPHI")
 
     ttl = _BROWSER_SESSION_TTL_SECONDS
-    token = issue_browser_session_token(user_id=email, tenant=tenant, role=role, secret=secret, ttl_seconds=ttl)
+    token = issue_browser_session_token(user_id=identity["sub"], tenant=identity["tenant"],
+                                        role=identity["role"], secret=secret, ttl_seconds=ttl)
     response.set_cookie(
         SESSION_COOKIE, token, max_age=ttl, httponly=True, secure=_cookie_secure(request),
         samesite="strict", path="/",
     )
-    return {"user": email, "tenant": tenant, "role": role, "expires_in": ttl}
+    return {"user": identity["sub"], "tenant": identity["tenant"], "role": identity["role"], "expires_in": ttl}
 
 
 @api.post("/auth/logout")
@@ -4678,12 +4708,21 @@ def _resolve_react_tickers(query: str, user_ctx: dict) -> list[str]:
 
 
 @api.post("/agentic/query")
+@limiter.limit(f"{RESEARCH_RATE_LIMIT_PER_MINUTE}/minute")
 async def agentic_query(req: AgenticQueryRequest, request: Request):
-    # Off the event loop: an answer takes a minute, and other requests must be served.
-    return await asyncio.to_thread(_run_agentic, _clean_agentic_query(req), req, request)
+    clean_query = _clean_agentic_query(req)
+    slots = _research_slots
+    if not slots.acquire(blocking=False):
+        raise HTTPException(503, _RESEARCH_BUSY, headers={"Retry-After": "30"})
+    try:
+        # Off the event loop: an answer takes a minute, and other requests must be served.
+        return await asyncio.to_thread(_run_agentic, clean_query, req, request)
+    finally:
+        slots.release()
 
 
 @api.post("/agentic/query/stream")
+@limiter.limit(f"{RESEARCH_RATE_LIMIT_PER_MINUTE}/minute")
 async def agentic_query_stream(req: AgenticQueryRequest, request: Request):
     """The same answer as /agentic/query, as server-sent events: `progress` for each step
     as it happens, then one `result` (or `error`)."""
@@ -4711,16 +4750,32 @@ async def _agentic_events(clean_query: str, req: AgenticQueryRequest, request: R
             raise RunCancelled()
         send("progress", progress)
 
+    # One of the capped research slots, held by the run (not the reader): a run
+    # keeps going until its next model call after the reader leaves.
+    slots = _research_slots
+    if not slots.acquire(blocking=False):
+        yield "error", {"message": _RESEARCH_BUSY}
+        return
+
     def work() -> None:
+        final = None
         try:
-            send("result", _run_agentic(clean_query, req, request, on_event=on_event))
+            final = ("result", _run_agentic(clean_query, req, request, on_event=on_event))
         except RunCancelled:
             logger.info("agentic run stopped: the reader disconnected")
         except Exception as exc:
             logger.warning("agentic run failed: %s", type(exc).__name__, exc_info=True)
-            send("error", {"message": "RAPHI could not finish this answer. Please try again."})
+            final = ("error", {"message": "RAPHI could not finish this answer. Please try again."})
+        finally:
+            slots.release()   # before the last event, so the slot is free once the reader has it
+        if final:
+            send(*final)
 
-    threading.Thread(target=work, name="agentic-run", daemon=True).start()
+    try:
+        threading.Thread(target=work, name="agentic-run", daemon=True).start()
+    except BaseException:
+        slots.release()
+        raise
     try:
         while True:
             event, data = await events.get()

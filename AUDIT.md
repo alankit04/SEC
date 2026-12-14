@@ -35,8 +35,8 @@ The eval log also fails to record citations on this path, so answer quality can'
 |---|---|---|
 | 1 | **The work exists only on this laptop.** <br>• 34 commits are unpushed; `origin/main` dates from 5 June. <br>• 40 files are uncommitted: 25 unstaged, 8 staged, 7 untracked. They include sign-in (`user_store.py`, `security.py`), the console, `Dockerfile`, `fly.toml`, `DEPLOY.md`, the loop and prompt changes, `citation_index.py`, `index.html` and tests. <br>• The training pipeline (`backend/finetune/`) *is* committed. | ✓ `git status`, `git rev-list origin/main..HEAD` |
 | 2 | **No model currently produces a usable cited answer.** <br>• Claude: no credits. <br>• Base Qwen: never writes `Update:` lines, repeats the same tool call and gets blocked. <br>• Qwen with the adapter: never states hypotheses, so every request is blocked. | ✓ reproduced; the 8 Dec MSFT runs used `default_model` |
-| 3 | **The four AI routes have no rate limit.** <br>• `/chat` (`:3354`), `/memo/{ticker}` (`:4037`), `/agentic/query` (`:4680`) and `/agentic/query/stream` (`:4686`). <br>• No `SlowAPIMiddleware` is installed, so the `200/minute` default (`:324-326`) never applies. <br>• On a paid model, one user can run up the bill. | ✓ |
-| 4 | **All users will share one IP on Fly.** Uvicorn reads proxy headers by default, but `FORWARDED_ALLOW_IPS` defaults to `127.0.0.1`, and the Docker command doesn't set it. Every Fly request will therefore appear to come from the proxy. | ✓ Dockerfile CMD; uvicorn 0.42 defaults |
+| 3 | **Fixed (13 Dec, uncommitted): the research routes are now limited and capped.** <br>• `/agentic/query` (`:4709`) and `/agentic/query/stream` (`:4723`) allow `RAPHI_RESEARCH_RATE_LIMIT_PER_MINUTE` runs a minute (default 5). `/chat` (10/min), `/memo/{ticker}` (5/min) and `/auth/login` (10/min) were already limited. <br>• Limits count against the signed-in account, falling back to client IP (`_rate_limit_key`, `:324`). <br>• At most `RAPHI_MAX_CONCURRENT_RUNS` research runs at once (default 3, `:352`); past that, `/agentic/query` returns 503 with `Retry-After: 30` and the stream sends a "busy" `error` event. Tests: `tests/test_traffic_limits.py`. <br>• Still open: no `SlowAPIMiddleware`, so the `200/minute` default likely never applies to undecorated routes; limits live in process memory (fine for one Fly machine, not for several). | ✓ |
+| 4 | **Fixed (13 Dec, uncommitted): users are told apart on Fly.** Anonymous requests are keyed by the proxy-set `Fly-Client-IP` header when `FLY_APP_NAME` is set (off Fly the header is ignored, since clients can forge it). `--forwarded-allow-ips="*"` was deliberately *not* used: it would let a client claim `127.0.0.1` and get loopback trust. | ✓ |
 | 5 | **The eval log can't score the main path.** Every ReAct run is logged with `citations: []` and an empty `evidence_enforcement`, even when the answer cited sources. Citation-precision metrics silently skip it. | ✓ eval ledger |
 | 6 | **Live company figures come from a Yahoo snapshot, not SEC data.** <br>• Nothing provides a quarterly series. <br>• The dated XBRL route gives annual revenue, year-over-year growth and the latest quarter only. <br>• Yahoo is failing today: yfinance raises `YAHOO! FINANCE IS CURRENTLY DOWN!`. | ✓ `adapters.py:161`, `point_in_time.py` |
 
@@ -151,6 +151,7 @@ The quote check passed both, because it confirms a quote *exists* in the source,
 - **CI hasn't run on any of the 34 unpushed commits.** CI uses Python 3.13; you develop on 3.14. ✓
 - **The local MLX model can't run on Fly.** The deployed app depends on Claude or a hosted endpoint.
 - **Every visit after an idle period waits for a cold start,** because `min_machines_running = 0` in `fly.toml`. ✓
+- **There is no capacity plan.** `fly.toml` sets no `[http_service.concurrency]` limits, and the single data volume ties the app to one machine. Run a controlled load test before opening it up. ✓
 
 ## Not built yet
 
@@ -168,9 +169,11 @@ The quote check passed both, because it confirms a quote *exists* in the source,
 
 1. **Commit and push.** Claude can commit; you push.
 2. **Before any deploy:**
-   - Rate-limit `/chat`, `/memo` and both agentic routes.
-   - Install `SlowAPIMiddleware`.
-   - Set `--forwarded-allow-ips` for Fly.
+   - ~~Rate-limit both agentic routes per account~~ (done, uncommitted).
+   - ~~Cap concurrent research runs~~ (done, uncommitted).
+   - ~~Tell users apart on Fly~~ (done via `Fly-Client-IP`, uncommitted).
+   - Install `SlowAPIMiddleware`, or drop the misleading `200/minute` default.
+   - Load-test one Fly machine before opening it up.
    - Make `RAPHI_SESSION_SECRET` required.
 3. **Record ReAct citations in the eval log** so quality can be measured.
 4. **Add Anthropic credits, rerun a small question set end to end, and judge the answers by hand.**
@@ -198,7 +201,7 @@ The quote check passed both, because it confirms a quote *exists* in the source,
 | "The quote-support check is offline." | Only with Claude; with Qwen, Qwen runs it. |
 
 **Sharpened:**
-- The rate-limit cause, plus the discovery that the AI routes have no limit at all.
+- The rate-limit cause, plus the discovery that the two agentic research routes have no limit. (A first draft also said `/chat` and `/memo` were unlimited; that was wrong, as they are limited to 10/min and 5/min.)
 - The thread-pool figure (6 workers).
 - Yahoo's outage today.
 - The admin monitoring APIs that already exist.
